@@ -1,6 +1,11 @@
 import type { AppUpdater } from 'electron-updater';
 import { normalizarNotasRelease, type EstadoAtualizacao } from '../../shared/atualizacoes';
 
+export function permiteAtualizacao(plataforma: NodeJS.Platform, ambiente: NodeJS.ProcessEnv): boolean {
+    if (plataforma === 'linux') return !!ambiente.APPIMAGE?.startsWith('/');
+    return plataforma === 'win32' && !ambiente.PORTABLE_EXECUTABLE_DIR;
+}
+
 const intervaloVerificacao = 4 * 60 * 60 * 1000;
 type Atualizador = Pick<
     AppUpdater,

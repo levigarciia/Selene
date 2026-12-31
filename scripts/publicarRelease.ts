@@ -20,7 +20,7 @@ async function executar(argumentos: string[]): Promise<string> {
 }
 
 const instalador = `Selene-Setup-${versao}-x64.exe`;
-const arquivos = [instalador, `${instalador}.blockmap`, 'latest.yml', `Selene-${versao}-x86_64.AppImage`];
+const arquivos = [instalador, `${instalador}.blockmap`, 'latest.yml', 'latest-linux.yml', `Selene-${versao}-x86_64.AppImage`];
 const disponiveis = await readdir('release');
 for (const nome of arquivos) {
     if (!disponiveis.includes(nome)) throw new Error(`Arquivo da distribuição ausente: ${nome}`);

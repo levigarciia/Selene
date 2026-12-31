@@ -48,7 +48,7 @@ import { AnexosImagens } from './services/anexosImagens';
 import { limiteTrechoFala, modeloAceitaAudio } from '../shared/audio';
 import { permitirMicrofone } from '../shared/permissaoMicrofone';
 import { prepararPastaTrabalho, cadastrarProjeto, criarProjetoGerenciado, isolarConversa } from './services/projetos';
-import { Atualizacoes } from './services/atualizacoes';
+import { Atualizacoes, permiteAtualizacao } from './services/atualizacoes';
 import electronUpdater from 'electron-updater';
 import { shell } from 'electron';
 import { urlRelease } from '../shared/atualizacoes';
@@ -1364,7 +1364,7 @@ app.whenReady()
         registrarRepositorio();
         atualizacoes = new Atualizacoes(
             electronUpdater.autoUpdater,
-            app.isPackaged && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_DIR,
+            app.isPackaged && !pastaTeste && permiteAtualizacao(process.platform, process.env),
             app.getVersion(),
             publicarEstado,
             prepararEncerramento,

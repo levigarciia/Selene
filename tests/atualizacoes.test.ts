@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
-import { Atualizacoes } from '../electron/services/atualizacoes';
+import { Atualizacoes, permiteAtualizacao } from '../electron/services/atualizacoes';
 import { normalizarNotasRelease, urlRelease } from '../shared/atualizacoes';
+
+test('atualiza AppImage e instalação Windows e ignora pacotes sem suporte', () => {
+    expect(permiteAtualizacao('linux', { APPIMAGE: '/home/teste/Applications/Selene.AppImage' })).toBe(true);
+    expect(permiteAtualizacao('linux', {})).toBe(false);
+    expect(permiteAtualizacao('linux', { APPIMAGE: 'Selene.AppImage' })).toBe(false);
+    expect(permiteAtualizacao('win32', {})).toBe(true);
+    expect(permiteAtualizacao('win32', { PORTABLE_EXECUTABLE_DIR: 'D:' })).toBe(false);
+});
 
 class AtualizadorTeste extends EventEmitter {
     autoDownload = false;

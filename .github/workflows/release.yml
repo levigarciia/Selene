@@ -29,6 +29,8 @@ jobs:
             - run: bun run dist:linux
             - name: Validar pacote Linux
               run: |
+                  test -s release/latest-linux.yml
+                  grep -F "$(basename release/*.AppImage)" release/latest-linux.yml
                   chmod +x release/*.AppImage
                   release/*.AppImage --appimage-extract
                   test -x squashfs-root/AppRun
@@ -37,7 +39,9 @@ jobs:
             - uses: actions/upload-artifact@v4
               with:
                   name: Selene-Linux
-                  path: release/*.AppImage
+                  path: |
+                      release/*.AppImage
+                      release/latest-linux.yml
                   if-no-files-found: error
     publicar:
         needs: linux
