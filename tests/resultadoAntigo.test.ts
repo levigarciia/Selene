@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { resumirResultadoAntigo } from '../electron/services/agente';
 
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Agente } from '../electron/services/agente';
@@ -75,7 +75,7 @@ for (const id of ['', 'repetido']) {
                 for (const [i, chamada] of chamadas.entries()) {
                     const caminho = i + 1 + '.txt';
                     expect(JSON.parse(chamada.function.arguments).caminho).toBe(caminho);
-                    expect(resultados[i].content).toContain('Arquivo salvo: ' + join(pasta, caminho));
+                    expect(resultados[i].content).toContain('Arquivo salvo: ' + (await realpath(join(pasta, caminho))));
                 }
             }
         } finally {
