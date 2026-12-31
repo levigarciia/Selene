@@ -27,6 +27,8 @@ export async function validarCatalogo(pagina: Page): Promise<void> {
     await pagina.getByRole('button', { name: 'Explorar modelos', exact: true }).click();
     const catalogo = pagina.getByRole('dialog', { name: 'Catálogo de modelos' });
     await catalogo.waitFor();
+    const nomes = await catalogo.locator('[data-ui~="item-catalogo"] strong').allTextContents();
+    assert.deepEqual(nomes.slice(0, 2), ['Ajax 9B Q4_K_M', 'Ajax 9B Q8_0']);
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(), catalogoModelos.length);
     await pagina.getByRole('button', { name: 'Família Qwen', exact: true }).click();
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(),

@@ -94,7 +94,8 @@ export function CatalogoModelos({
         .sort(
             (primeiro, segundo) =>
                 Number(estado.favoritosCatalogo.includes(segundo.id)) -
-                Number(estado.favoritosCatalogo.includes(primeiro.id)),
+                Number(estado.favoritosCatalogo.includes(primeiro.id)) ||
+                Number(segundo.id.startsWith('ajax-')) - Number(primeiro.id.startsWith('ajax-')),
         );
     const importados = estado.modelos.filter(
         (modelo) =>
