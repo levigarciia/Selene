@@ -28,7 +28,7 @@ for (let tentativa = 0; tentativa < 100 && !encerrando; tentativa++) {
         .then((resposta) => resposta.ok)
         .catch(() => false);
     if (pronto) {
-        desktop = spawn('node_modules/electron/dist/electron.exe', ['.'], {
+        desktop = spawn((process.platform === 'win32' ? 'node_modules/electron/dist/electron.exe' : 'node_modules/electron/dist/electron'), ['.'], {
             stdio: 'inherit',
             env: { ...ambiente, SELENE_VITE_URL: 'http://127.0.0.1:5173' },
         });

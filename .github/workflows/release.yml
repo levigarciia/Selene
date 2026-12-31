@@ -9,7 +9,38 @@ permissions:
     contents: write
 
 jobs:
+    linux:
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-24.04
+        permissions:
+            contents: read
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: '1.3.5'
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+            - run: bun install --frozen-lockfile
+            - run: bun scripts/versionarRelease.ts
+            - run: bun test
+            - run: bun run dist:linux
+            - name: Validar pacote Linux
+              run: |
+                  chmod +x release/*.AppImage
+                  release/*.AppImage --appimage-extract
+                  test -x squashfs-root/AppRun
+                  test -s squashfs-root/resources/app.asar
+                  SELENE_TESTE_EXECUTAVEL="$PWD/squashfs-root/selene" xvfb-run -a bun run test:desktop
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: Selene-Linux
+                  path: release/*.AppImage
+                  if-no-files-found: error
     publicar:
+        needs: linux
         if: github.ref == 'refs/heads/main'
         runs-on: windows-latest
         timeout-minutes: 30
@@ -47,6 +78,10 @@ jobs:
                       release/*.blockmap
                       release/latest.yml
                   if-no-files-found: error
+            - uses: actions/download-artifact@v4
+              with:
+                  name: Selene-Linux
+                  path: release
             - name: Publicar release completa
               env:
                   SELENE_VERSAO: ${{ steps.versao.outputs.valor }}

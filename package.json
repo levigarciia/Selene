@@ -37,6 +37,7 @@
         "test:navegador-inline": "bun build scripts/fixtures/navegador.ts --target=node --external=electron --format=cjs --outfile=artifacts/navegador.cjs && bun scripts/testarDesktop.ts scripts/validarNavegadorInline.ts",
         "test:computador": "bun scripts/validarControladorComputador.ts && bun build scripts/fixtures/editorComputador.ts --target=node --external=electron --format=cjs --outfile=artifacts/editorComputador.cjs && bun scripts/testarDesktop.ts scripts/validarEditorComputador.ts && bun build scripts/fixtures/computador.ts --target=node --external=electron --format=cjs --outfile=artifacts/computador.cjs && bun scripts/testarDesktop.ts scripts/validarComputador.ts",
         "formatar": "prettier --write .",
+        "dist:linux": "bun run build && electron-builder --linux AppImage --x64 --publish never",
         "dist:win": "bun run build && electron-builder --win nsis --x64 --publish never",
         "dist:portable": "bun run build && electron-builder --win portable --x64 --publish never"
     },
@@ -62,6 +63,12 @@
                 "to": "selene.ico"
             }
         ],
+        "linux": {
+            "target": ["AppImage"],
+            "category": "Utility",
+            "icon": "public/icon.png",
+            "artifactName": "Selene-${version}-${arch}.AppImage"
+        },
         "win": {
             "target": [
                 {

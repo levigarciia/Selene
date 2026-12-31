@@ -49,8 +49,8 @@ export async function validarControlesEntrada(): Promise<void> {
     delete ambiente.ELECTRON_RUN_AS_NODE;
     delete ambiente.SELENE_VITE_URL;
     const aplicativo = await electron.launch({
-        executablePath: resolve('node_modules/electron/dist/electron.exe'),
-        args: ['.'],
+        executablePath: resolve(process.env.SELENE_TESTE_EXECUTAVEL ?? (process.platform === 'win32' ? 'node_modules/electron/dist/electron.exe' : 'node_modules/electron/dist/electron')),
+        args: process.env.SELENE_TESTE_EXECUTAVEL ? [] : ['.'],
         env: Object.fromEntries(Object.entries(ambiente).filter(([_, v]) => v !== undefined) as [string, string][]),
     });
     try {

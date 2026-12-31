@@ -19,10 +19,12 @@ async function executar(argumentos: string[]): Promise<string> {
     return saida;
 }
 
-const arquivos = (await readdir('release'))
-    .filter((nome) => nome.endsWith('.exe') || nome.endsWith('.blockmap') || nome === 'latest.yml')
-    .map((nome) => `release/${nome}`);
-if (arquivos.length !== 3) throw new Error('A distribuição precisa de instalador, blockmap e latest.yml.');
+const instalador = `Selene-Setup-${versao}-x64.exe`;
+const arquivos = [instalador, `${instalador}.blockmap`, 'latest.yml', `Selene-${versao}-x86_64.AppImage`];
+const disponiveis = await readdir('release');
+for (const nome of arquivos) {
+    if (!disponiveis.includes(nome)) throw new Error(`Arquivo da distribuição ausente: ${nome}`);
+}
 const anterior = JSON.parse(await executar(['api', `repos/${repositorio}/releases/latest`]));
 const comparacao = JSON.parse(
     await executar(['api', `repos/${repositorio}/compare/${encodeURIComponent(anterior.tag_name)}...${commit}`]),
@@ -63,7 +65,7 @@ if (codigoConsulta === 0) {
         'release/notas.md',
     ]);
 }
-await executar(['release', 'upload', tag, ...arquivos, '--clobber']);
+await executar(['release', 'upload', tag, ...arquivos.map((nome) => `release/${nome}`), '--clobber']);
 const commitMain = (await executar(['api', `repos/${repositorio}/git/ref/heads/main`, '--jq', '.object.sha'])).trim();
 await executar(['release', 'edit', tag, '--draft=false', `--latest=${commitMain === commit}`]);
 console.log(`Release publicada: https://github.com/${repositorio}/releases/tag/${tag}`);

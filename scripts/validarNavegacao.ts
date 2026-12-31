@@ -24,11 +24,11 @@ export async function validarNavegacao(pagina: Page, aplicativo: ElectronApplica
     await secoes.getByRole('button', { name: 'Modelos', exact: true }).click();
     await pagina.getByRole('heading', { name: 'Modelos locais', exact: true }).waitFor();
     await pagina.screenshot({ path: 'artifacts/selene-configuracoes.png' });
-    await aplicativo.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(840, 620));
+    await pagina.setViewportSize({ width: 840, height: 620 });
     await pagina.waitForFunction(() => window.innerWidth === 840);
     assert.equal(await pagina.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
     await pagina.screenshot({ path: 'artifacts/selene-configuracoes-compacta.png' });
-    await aplicativo.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 840));
+    await pagina.setViewportSize({ width: 1280, height: 840 });
     await pagina.waitForFunction(() => window.innerWidth === 1280);
     await secoes.getByRole('button', { name: 'Provedores', exact: true }).click();
     await pagina.getByRole('heading', { name: 'Motor', exact: true }).waitFor();

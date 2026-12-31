@@ -42,7 +42,7 @@ if (process.env.SELENE_TESTE_VITE === '1') ambiente.SELENE_VITE_URL = 'http://12
 let aplicativo: ElectronApplication | undefined;
 const abrir = () =>
     electron.launch({
-        executablePath: resolve(process.env.SELENE_TESTE_EXECUTAVEL ?? 'node_modules/electron/dist/electron.exe'),
+        executablePath: resolve(process.env.SELENE_TESTE_EXECUTAVEL ?? (process.platform === 'win32' ? 'node_modules/electron/dist/electron.exe' : 'node_modules/electron/dist/electron')),
         args: process.env.SELENE_TESTE_EXECUTAVEL ? [] : ['.'],
         env: ambiente,
         timeout: 30000,
