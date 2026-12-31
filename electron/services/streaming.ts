@@ -102,7 +102,7 @@ export async function receberResposta(
     resposta: Response,
     sinal: AbortSignal,
     adicionarTexto: (texto: string) => void,
-    adicionarChamada?: (chamada: Chamada) => void,
+    adicionarChamada?: (chamada: Chamada, indice: number) => void,
     adicionarRaciocinio?: (texto: string) => void,
 ): Promise<{ texto: string; chamadas: Chamada[]; motivo: string | null; desempenho?: Desempenho }> {
     let texto = '';
@@ -166,7 +166,7 @@ export async function receberResposta(
                         id: chamada.id,
                         nome: chamada.nome,
                         argumentos: chamada.argumentos,
-                    });
+                    }, parte.index);
                 }
             }
         },

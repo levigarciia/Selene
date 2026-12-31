@@ -46,14 +46,14 @@ const limiteResultadoAntigo = 2000;
 
 /**
  * Resultados de turnos anteriores (arquivos lidos, páginas, árvores de acessibilidade) são reenviados em toda
- * chamada e dominam o contexto; mantém início e fim e orienta o modelo a repetir a ação se precisar do conteúdo.
+ * chamada e dominam o contexto; mantém início e fim sem sugerir repetir operações com efeitos colaterais.
  */
 export function resumirResultadoAntigo(resultado: string): string {
     if (resultado.length <= limiteResultadoAntigo) return resultado;
     const metade = limiteResultadoAntigo / 2;
     return (
         `${resultado.slice(0, metade)}\n\n[… ${resultado.length - limiteResultadoAntigo} caracteres omitidos de um ` +
-        `turno anterior. Repita a ação se precisar do conteúdo atual.]\n\n${resultado.slice(-metade)}`
+        `turno anterior. Se necessário, consulte o estado atual antes de agir.]\n\n${resultado.slice(-metade)}`
     );
 }
 
@@ -390,6 +390,8 @@ export class Agente {
                 const inicioTexto = resposta.texto;
                 const inicioRaciocinio = resposta.raciocinio;
                 let textoPendente = '';
+                // O índice do fluxo só identifica uma chamada dentro desta geração.
+                const acoesDoFluxo = new Map<number, Acao>();
                 const resultado = await receberResposta(
                     await this.dependencias.completar(
                         {
@@ -442,9 +444,13 @@ export class Agente {
                             this.dependencias.publicar(resposta);
                         }
                     },
-                    (chamada) => {
+                    (chamada, indice) => {
                         delete resposta.faseGeracao;
-                        const acao = this.obterAcao(resposta, chamada.id, chamada.nome);
+                        let acao = acoesDoFluxo.get(indice);
+                        if (!acao) {
+                            acao = this.criarAcao(resposta, chamada.nome);
+                            acoesDoFluxo.set(indice, acao);
+                        }
                         acao.nome = chamada.nome || acao.nome;
                         if (chamada.id) acao.chamadaId = chamada.id;
                         acao.argumentos = interpretarPreviaArgumentos(chamada.argumentos);
@@ -555,10 +561,14 @@ export class Agente {
                     resposta.estado = 'concluida';
                     return;
                 }
-                const chamadas = resultado.chamadas.map((chamada, indice) => ({
-                    ...chamada,
-                    id: chamada.id || resposta.acoes[indice]?.chamadaId || randomUUID(),
-                }));
+                const ids = new Set(mensagens.flatMap(m => m.tool_calls?.map(c => c.id) ?? []));
+                const acoes = [...acoesDoFluxo.values()];
+                const chamadas = resultado.chamadas.map((chamada, indice) => {
+                    const acao = acoes[indice];
+                    const id = chamada.id && !ids.has(chamada.id) ? chamada.id : acao.id;
+                    ids.add(id);
+                    return { ...chamada, id, acao };
+                });
                 mensagens.push({
                     role: 'assistant',
                     content: resultado.texto || null,
@@ -568,8 +578,8 @@ export class Agente {
                         function: { name: chamada.nome, arguments: chamada.argumentos },
                     })),
                 });
-                for (const [indice, chamada] of chamadas.entries()) {
-                    const acao = this.obterAcao(resposta, chamada.id, chamada.nome, indice);
+                for (const chamada of chamadas) {
+                    const { acao } = chamada;
                     acao.chamadaId = chamada.id;
                     acao.nome = chamada.nome || acao.nome;
                     controle.signal.throwIfAborted();
@@ -767,7 +777,7 @@ export class Agente {
                     'Atualize o plano ao iniciar ou concluir cada objetivo, enviando todas as etapas. ' +
                     'Comandos, leituras e arquivos são ações do histórico, não objetivos individuais. ' +
                     'Pedidos simples não precisam de plano. Não marque objetivos incompletos como concluídos.',
-                'Não use npm. Use Bun. Peça esclarecimentos no texto quando necessário.',
+                'Confira os resultados anteriores. Evite repetir escritas já concluídas. Não use npm. Use Bun. Peça esclarecimentos no texto quando necessário.',
                 ...(this.dependencias.web
                     ? [
                           'Use controlar_navegador para interagir com sites ou verificar interfaces HTTP locais. ' +
@@ -886,17 +896,7 @@ export class Agente {
         };
     }
 
-    private obterAcao(resposta: Mensagem, chamadaId: string, nome: string, indice?: number): Acao {
-        if (chamadaId) {
-            const porId = resposta.acoes.find((item) => item.chamadaId === chamadaId);
-            if (porId) return porId;
-        }
-        if (indice !== undefined) {
-            const porOrdem = resposta.acoes[indice];
-            if (porOrdem && (!porOrdem.chamadaId || porOrdem.chamadaId === chamadaId)) return porOrdem;
-        }
-        const pendente = resposta.acoes.find((item) => item.nome === nome && !item.chamadaId);
-        if (pendente) return pendente;
+    private criarAcao(resposta: Mensagem, nome: string): Acao {
         const acao: Acao = {
             id: randomUUID(),
             nome,
@@ -904,7 +904,6 @@ export class Agente {
             estado: 'preparando',
             resultado: '',
             posicaoTexto: resposta.texto.length,
-            ...(chamadaId ? { chamadaId } : {}),
         };
         resposta.acoes.push(acao);
         return acao;
