@@ -18,20 +18,19 @@ function mensagem(acoes: Acao[], texto = 'Antes.Depois.'): Mensagem {
     };
 }
 
-test('recolhe cada sequência assim que chega texto posterior durante a geração', () => {
+test('recolhe cada sequência mesmo antes do texto posterior durante a geração', () => {
     const acoes = [acao(), acao(), acao('ler_pagina_web', 'concluida', 13)];
     const blocos = agruparAtividade(mensagem(acoes));
     expect(blocos.map((bloco) => bloco.tipo)).toEqual(['texto', 'grupo', 'texto', 'acao']);
     expect(blocos[1]).toEqual({ tipo: 'grupo', acoes: acoes.slice(0, 2) });
     expect(agruparAtividade(mensagem(acoes.slice(0, 2), 'Antes.')).map((bloco) => bloco.tipo)).toEqual([
         'texto',
-        'acao',
-        'acao',
+        'grupo',
     ]);
 });
 
-test('não esconde aprovação, execução, falha ou ação isolada', () => {
-    for (const estado of ['preparando', 'executando', 'aguardando', 'erro', 'interrompida', 'recusada'] as const) {
+test('não esconde aprovação, falha ou ação isolada', () => {
+    for (const estado of ['aguardando', 'erro', 'interrompida', 'recusada'] as const) {
         expect(
             agruparAtividade(mensagem([acao(), acao('escrever_arquivo', estado)])).some(
                 (bloco) => bloco.tipo === 'grupo',
@@ -41,7 +40,7 @@ test('não esconde aprovação, execução, falha ou ação isolada', () => {
     expect(agruparAtividade(mensagem([acao()])).map((bloco) => bloco.tipo)).toEqual(['texto', 'acao', 'texto']);
 });
 
-test('mantém grupos separados por texto e não recolhe apenas por espaços posteriores', () => {
+test('mantém grupos separados por texto e recolhe também a sequência final', () => {
     const acoes = [acao(), acao(), acao('ler_pagina_web', 'concluida', 13), acao('ler_pagina_web', 'concluida', 13)];
     expect(agruparAtividade(mensagem(acoes, 'Antes.Depois.Final.')).map((bloco) => bloco.tipo)).toEqual([
         'texto',
@@ -52,17 +51,22 @@ test('mantém grupos separados por texto e não recolhe apenas por espaços post
     ]);
     expect(agruparAtividade(mensagem([acao(), acao()], 'Antes.\n\n')).map((bloco) => bloco.tipo)).toEqual([
         'texto',
-        'acao',
-        'acao',
-        'texto',
+        'grupo',
     ]);
+});
+
+test('mantém uma linha durante a execução e separa aprovações', () => {
+    const pendente = acao('executar_terminal', 'aguardando');
+    const grupo = [acao(), acao('executar_terminal', 'executando')];
+    expect(agruparAtividade(mensagem([...grupo, pendente, ...grupo], 'Antes.')).map((b) => b.tipo))
+        .toEqual(['texto', 'grupo', 'acao', 'grupo']);
 });
 
 test('resume quantidades e conta arquivos distintos em vez de operações de escrita', () => {
     const escrever = { ...acao('escrever_arquivo'), argumentos: { caminho: 'a.txt' } };
     const editar = { ...acao('editar_arquivo'), argumentos: { caminho: 'a.txt' } };
     expect(resumirAcoes([acao('executar_terminal'), escrever, editar, acao('ler_arquivo')])).toBe(
-        'Executou 1 comando, alterou 1 arquivo e realizou 1 outra ação',
+        'Executou 1 comando, alterou 1 arquivo e fez 1 leitura',
     );
     expect(resumirAcoes([acao(), acao(), acao(), acao('ler_pagina_web')])).toBe('Fez 3 pesquisas e leu 1 página');
 });

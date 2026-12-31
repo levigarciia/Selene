@@ -146,6 +146,11 @@ export const esquemaMensagem = z.object({
     papel: z.enum(['user', 'assistant']),
     texto: z.string(),
     raciocinio: z.string().optional(),
+    trechosRaciocinio: z.array(z.object({
+        inicio: z.number().int().nonnegative(),
+        posicaoTexto: z.number().int().nonnegative(),
+        aposAcoes: z.number().int().nonnegative(),
+    })).optional(),
     faseGeracao: z.enum(['ligandoModelo', 'raciocinando', 'respondendo']).optional(),
     estado: z.enum(['concluida', 'gerando', 'erro', 'interrompida']),
     acoes: z.array(esquemaAcao).default([]),

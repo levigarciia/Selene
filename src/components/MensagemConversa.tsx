@@ -121,10 +121,31 @@ export const MensagemConversa = memo(function MensagemConversa({
         bloco.tipo === 'texto' ? (
             <Texto key={`texto-${indice}`} texto={bloco.texto} openui={mensagem.papel === 'assistant'}
                 gerando={gerando} enviar={enviarOpenUI} />
+        ) : bloco.tipo === 'raciocinio' ? (
+            <details key={`raciocinio-${bloco.inicio}`}
+                data-ui="raciocinio-mensagem"
+                className={[
+                    'text-[var(--texto-secundario,_#9299a3)] text-[13px] mt-[10px] mb-[18px] mx-0',
+                    '[&_>_summary]:flex [&_>_summary]:items-center [&_>_summary]:gap-[8px]',
+                    '[&_>_summary]:cursor-pointer [&_>_summary]:list-none',
+                    '[&_>_summary::-webkit-details-marker]:hidden',
+                    '[&[open]_>_summary_svg]:[transform:rotate(90deg)]',
+                ].join(' ')}
+                open={bloco.ultimo && gerando && mensagem.faseGeracao === 'raciocinando'}
+            >
+                <summary>
+                    <TextoAtividade ativo={bloco.ultimo && gerando && mensagem.faseGeracao === 'raciocinando'}>
+                        {bloco.ultimo && gerando && mensagem.faseGeracao === 'raciocinando' ? 'Raciocinando' : 'Raciocínio'}
+                    </TextoAtividade>
+                    <CaretRightIcon size={13} />
+                </summary>
+                <Texto texto={bloco.texto} />
+            </details>
         ) : bloco.tipo === 'grupo' ? (
             <GrupoAcoesConversa
                 key={`grupo-${bloco.acoes[0]!.id}`}
                 acoes={bloco.acoes}
+                emExecucao={gerando}
                 ponte={ponte}
                 executar={executar}
             />
@@ -201,37 +222,15 @@ export const MensagemConversa = memo(function MensagemConversa({
                         ))}
                     </details>
                 )}
-                {!!mensagem.raciocinio && !resumo && (
-                    <details
-                        data-ui="raciocinio-mensagem"
-                        className={[
-                            'text-[var(--texto-secundario,_#9299a3)] text-[13px] mt-[10px] mb-[18px] mx-0',
-                            '[&_>_summary]:flex [&_>_summary]:items-center [&_>_summary]:gap-[8px]',
-                            '[&_>_summary]:cursor-pointer [&_>_summary]:list-none',
-                            '[&_>_summary::-webkit-details-marker]:hidden',
-                            '[&[open]_>_summary_svg]:[transform:rotate(90deg)]',
-                        ].join(' ')}
-                        open={gerando && mensagem.faseGeracao === 'raciocinando'}
-                    >
-                        <summary>
-                            <TextoAtividade ativo={gerando && mensagem.faseGeracao === 'raciocinando'}>
-                                {gerando && mensagem.faseGeracao === 'raciocinando' ? 'Raciocinando' : 'Raciocínio'}
-                            </TextoAtividade>
-                            <CaretRightIcon size={13} />
-                        </summary>
-                        <Texto texto={mensagem.raciocinio} />
-                    </details>
-                )}
                 <div data-ui="atividade-tarefa">
                         {resumo ? (
                             <>
-                                <details data-ui="resumo-trabalho" className="mb-[14px] text-secundario group/trabalho">
-                                    <summary className="flex items-center gap-[8px] cursor-pointer text-[12px] list-none">
+                                <details data-ui="resumo-trabalho" className="mb-[10px] text-secundario group/trabalho">
+                                    <summary className="flex min-h-6 items-center gap-1 cursor-pointer text-sm list-none hover:text-principal [&::-webkit-details-marker]:hidden">
                                         Trabalhou por {resumo.duracao}
                                         <CaretRightIcon size={12} className="group-open/trabalho:rotate-90" />
                                     </summary>
                                     <div className="pt-[10px]">
-                                        {mensagem.raciocinio && <Texto texto={mensagem.raciocinio} />}
                                         {atividade}
                                     </div>
                                 </details>

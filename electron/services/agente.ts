@@ -349,6 +349,12 @@ export class Agente {
                 return direcoes.length > 0;
             };
             let recuperacoesArgumentos = 0;
+            const restaurarRaciocinio = (anterior?: string) => {
+                delete resposta.faseGeracao;
+                resposta.raciocinio = anterior;
+                const trechos = resposta.trechosRaciocinio;
+                while (trechos?.length && trechos.at(-1)!.inicio >= (anterior?.length ?? 0)) trechos.pop();
+            };
             let recuperacoesRepeticao = 0;
             const recentes = conversa.modo === 'chat' && !permiteReproducao(texto)
                 ? anteriores.filter((m) => m.papel === 'assistant' && m.texto.trim()).slice(-8) : [];
@@ -359,7 +365,7 @@ export class Agente {
                 inicioTexto: string, inicioRaciocinio: string | undefined) => {
                 controle.signal.throwIfAborted();
                 resposta.texto = inicioTexto;
-                resposta.raciocinio = inicioRaciocinio;
+                restaurarRaciocinio(inicioRaciocinio);
                 resposta.acoes.splice(inicioAcoes);
                 this.dependencias.publicar(resposta);
                 if (recuperacoesRepeticao++ >= 1) throw erro;
@@ -494,6 +500,13 @@ export class Agente {
                     },
                     (trecho) => {
                         const iniciou = resposta.faseGeracao !== 'raciocinando';
+                        if (iniciou) {
+                            (resposta.trechosRaciocinio ??= []).push({
+                                inicio: resposta.raciocinio?.length ?? 0,
+                                posicaoTexto: resposta.texto.length,
+                                aposAcoes: resposta.acoes.length,
+                            });
+                        }
                         resposta.faseGeracao = 'raciocinando';
                         resposta.raciocinio = (resposta.raciocinio ?? '') + trecho;
                         const agora = performance.now();

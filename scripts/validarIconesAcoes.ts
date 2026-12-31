@@ -74,11 +74,13 @@ try {
     const erros: string[] = [];
     pagina.on('pageerror', (erro) => erros.push(erro.message));
     await pagina.getByRole('button', { name: 'Ícones de ações', exact: true }).click();
-    await pagina.locator('[data-ui~="icone-acao"]').first().waitFor();
+    await pagina.locator('[data-ui="grupo-acoes"]').waitFor();
     const icones = () =>
         pagina
-            .locator('[data-ui~="icone-acao"]')
+            .locator('[data-ui~="acao"] [data-ui~="icone-acao"]')
             .evaluateAll((elementos) => elementos.map((elemento) => elemento.getAttribute('data-icone')));
+    const grupo = pagina.locator('[data-ui="grupo-acoes"]');
+    await grupo.locator(':scope > summary').click();
     const esperados = exemplos.map((exemplo) => exemplo.icone);
     assert.deepEqual(await icones(), esperados);
     assert.equal(await pagina.locator('[data-icone="t3-code"]').count(), 0);
@@ -126,12 +128,11 @@ try {
     await app.evaluate(({ BrowserWindow }, evento: Evento) => {
         BrowserWindow.getAllWindows()[0].webContents.send('selene:evento', evento);
     }, { tipo: 'estado', estado });
-    const grupo = pagina.locator('[data-ui="grupo-acoes"]');
     await grupo.waitFor();
     assert.equal(await grupo.getAttribute('open'), null);
-    assert.equal(await pagina.locator('[data-ui~="icone-acao"]').first().isVisible(), false);
+    assert.equal(await pagina.locator('[data-ui~="acao"] [data-ui~="icone-acao"]').first().isVisible(), false);
     await grupo.locator(':scope > summary').click();
-    assert(await pagina.locator('[data-ui~="icone-acao"]').first().isVisible());
+    assert(await pagina.locator('[data-ui~="acao"] [data-ui~="icone-acao"]').first().isVisible());
     assert.deepEqual(await icones(), esperados);
     await grupo.locator(':scope > summary').click();
     assert.equal(await grupo.getAttribute('open'), null);

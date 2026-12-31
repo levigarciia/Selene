@@ -138,3 +138,49 @@ for (const cancelar of [false, true]) {
         expect(agente.conversaId).toBeNull();
     });
 }
+
+test('intercala raciocínio e grupos de 3 e 2 ferramentas no fluxo e no resumo salvo', async () => {
+    const conversa = esquemaConversa.parse({
+        id: randomUUID(), titulo: 'Teste', modo: 'code', atualizadoEm: new Date().toISOString(),
+    });
+    let rodada = 0;
+    let durante = '';
+    const agente = new Agente({
+        salvar: async () => {},
+        publicar: (m) => {
+            if (m.faseGeracao === 'raciocinando' && m.acoes.length === 3) durante = apresentar(m, true);
+        },
+        completar: async () => {
+            const turno = rodada++;
+            const deltas = turno >= 2 ? [{ content: 'Fim do teste.' }] : [
+                { reasoning_content: turno === 0 ? 'Primeira análise' : 'Segunda análise' },
+                { reasoning_content: '.' },
+                { tool_calls: Array.from({ length: turno === 0 ? 3 : 2 }, (_, index) => ({
+                    index, id: `acao-${turno}-${index}`,
+                    function: { name: 'atualizar_plano', arguments: JSON.stringify({
+                        etapas: [{ descricao: 'Etapa de teste', estado: 'pendente' }],
+                    }) },
+                })) },
+            ];
+            return new Response(deltas.map((delta, i) => 'data: ' + JSON.stringify({
+                choices: [{ delta, finish_reason: i === deltas.length - 1 ? turno >= 2 ? 'stop' : 'tool_calls' : null }],
+            }) + '\n\n').join('') + 'data: [DONE]\n\n');
+        },
+    });
+    await agente.executar(conversa, 'Leia o arquivo', esquemaConfiguracao.parse({ contexto: 32768 }));
+    const final = esquemaConversa.parse(JSON.parse(JSON.stringify(conversa))).mensagens.at(-1)!;
+    expect(final.estado).toBe('concluida');
+    expect(final.trechosRaciocinio?.map((t) => t.aposAcoes)).toEqual([0, 3]);
+    expect(durante.match(/Raciocinando/g)).toHaveLength(1);
+    expect(durante.indexOf('grupo-acoes')).toBeGreaterThan(durante.indexOf('Primeira análise'));
+    expect(durante.indexOf('Segunda análise')).toBeGreaterThan(durante.indexOf('grupo-acoes'));
+    const resumo = obterResumoTrabalho(final)!;
+    expect(resumo.atividade.map((b) => b.tipo === 'grupo' ? b.acoes.length : b.tipo))
+        .toEqual(['raciocinio', 3, 'raciocinio', 2]);
+    expect(resumo.textoFinal).toBe('Fim do teste.');
+    const html = renderToStaticMarkup(createElement(MensagemConversa, { mensagem: final, modo: 'code', executar }));
+    expect(html.match(/raciocinio-mensagem"/g)).toHaveLength(2);
+    expect(html.match(/data-ui="grupo-acoes"/g)).toHaveLength(2);
+    expect(html.indexOf('Segunda análise.')).toBeLessThan(html.lastIndexOf('grupo-acoes'));
+    expect(html.indexOf('Fim do teste.')).toBeGreaterThan(html.lastIndexOf('</details>'));
+});
