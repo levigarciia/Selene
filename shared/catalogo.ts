@@ -14,8 +14,27 @@ export type ModeloCatalogo = {
     tamanho: number;
     sha256: string;
     capacidades: CapacidadeModelo[];
+    adaptador?: ArquivoProjetor;
     projetorVisual?: ArquivoProjetor;
 };
+
+const ajax = {
+    familia: 'qwen',
+    descricao: 'Modelo do Odysseus para agentes e ferramentas. No primeiro uso, baixa também o adaptador e o suporte visual (1,2 GB).',
+    repositorio: 'pewdsiepie/Ajax-9B-GGUF',
+    revisao: '87cc67d50496b1580aaff4ccbaf21102b9c3edbc',
+    capacidades: ['raciocinio', 'ferramentas', 'code'],
+    adaptador: {
+        arquivo: 'ajax-adapter-f32.gguf',
+        tamanho: 346260896,
+        sha256: '9829109f27c7cd01a9ab11e3e9a1a4d8ed1b000d776d373aad05aec43428184f',
+    },
+    projetorVisual: {
+        arquivo: 'mmproj-ajax-f16.gguf',
+        tamanho: 918165440,
+        sha256: 'c8cdf77cfff9640da21570a7cd9a520eba6385d38f4fd825a3b1a9c6dde16ec9',
+    },
+} satisfies Partial<ModeloCatalogo>;
 
 export const catalogoModelos: ModeloCatalogo[] = [
     {
@@ -174,6 +193,22 @@ export const catalogoModelos: ModeloCatalogo[] = [
             tamanho: 540892768,
             sha256: '720ff4fc09df0e026c4ec641d0c698bf27b5bcd50561944c88eda5e3dffe1839',
         },
+    },
+    {
+        ...ajax,
+        id: 'ajax-9b-q4',
+        nome: 'Ajax 9B Q4_K_M',
+        arquivo: 'ajax-base-Q4_K_M.gguf',
+        tamanho: 5780098720,
+        sha256: '0484bdb9ce47c5ffc3f2bdee86c1a7a6a91ae3b31a1563baf73d707160b63723',
+    },
+    {
+        ...ajax,
+        id: 'ajax-9b-q8',
+        nome: 'Ajax 9B Q8_0',
+        arquivo: 'ajax-base-Q8_0.gguf',
+        tamanho: 9786068640,
+        sha256: 'b3fea3baa3442cb3480754d34107311e7f7649445f8628d25a8ea4db319bafe9',
     },
 ];
 

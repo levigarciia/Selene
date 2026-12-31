@@ -31,7 +31,7 @@ export async function validarCatalogo(pagina: Page): Promise<void> {
     await pagina.getByRole('button', { name: 'Família Qwen', exact: true }).click();
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(),
         catalogoModelos.filter((modelo) => modelo.familia === 'qwen').length);
-    await pagina.getByRole('textbox', { name: 'Buscar modelos' }).fill('9B');
+    await pagina.getByRole('textbox', { name: 'Buscar modelos' }).fill('Qwen3.5 9B');
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(), 1);
     await pagina.getByRole('button', { name: 'Favoritar Qwen3.5 9B', exact: true }).click();
     await aguardarEstado(pagina, (estado) => estado.favoritosCatalogo.includes('qwen3.5-9b-q4'));

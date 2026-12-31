@@ -107,3 +107,24 @@ test('cancelamento do suporte visual remove o parcial e permite uma nova tentati
         ),
     ).toBe(join(pasta, `${item.id}.mmproj.gguf`));
 });
+
+test('Ajax exige LoRA mesmo com projetor importado e reutiliza o adaptador entre Q4 e Q8', async () => {
+    const { prepararAdaptador } = await import('../electron/services/projetorVisual');
+    const pasta = await mkdtemp(join(tmpdir(), 'selene-ajax-'));
+    pastas.push(pasta);
+    const edicoes = catalogoModelos.filter((i) => i.id.startsWith('ajax-'));
+    expect(edicoes).toHaveLength(2);
+    let downloads = 0;
+    for (const edicao of edicoes) {
+        expect(edicao.adaptador?.arquivo).toBe('ajax-adapter-f32.gguf');
+        expect(edicao.projetorVisual?.arquivo).toBe('mmproj-ajax-f16.gguf');
+        const local = { ...modelo, caminho: edicao.arquivo, tamanho: edicao.tamanho, projetorVisual: 'manual.gguf' };
+        const caminho = await prepararAdaptador(pasta, local, new AbortController().signal, () => {}, async (url) => {
+            expect(url).toEndWith('/ajax-adapter-f32.gguf');
+            downloads++;
+            return new Response(bytes);
+        }, [{ ...edicao, adaptador: { ...item.projetorVisual!, arquivo: edicao.adaptador!.arquivo } }]);
+        expect(await readFile(caminho!)).toEqual(bytes);
+    }
+    expect(downloads).toBe(1);
+});

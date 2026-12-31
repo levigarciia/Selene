@@ -8,7 +8,7 @@ import { encerrarProcesso } from './processos';
 import { detectarBackend, detectarDispositivo } from './dispositivosMotor';
 import { mesmaConfiguracaoMotor } from '../../shared/configuracaoMotor';
 import { argumentosMemoriaMotor, contextoAposFalha, contextoDoServidor } from './limitesModelo';
-import { prepararProjetorVisual } from './projetorVisual';
+import { prepararAdaptador, prepararProjetorVisual } from './projetorVisual';
 import { corrigirCabecalhoWav, idiomaFala } from '../../shared/audio';
 import { backendParaModelo, exigeRuntimeLfm3, pastaRuntimeLfm3, pastaRuntimeLfm3Vulkan } from '../../shared/runtimeModelo';
 
@@ -102,6 +102,20 @@ export class MotorLocal {
         let backend: BackendRuntime | null = null;
         try {
             let ultimaPublicacao = 0;
+            const adaptador = await prepararAdaptador(
+                join(dirname(this.raiz), 'models'),
+                modelo,
+                controle.signal,
+                (fase, recebido, total) => {
+                    if (fase === 'baixando' && Date.now() - ultimaPublicacao < 200 && recebido !== total) return;
+                    ultimaPublicacao = Date.now();
+                    this.atualizar({
+                        fase: 'carregando',
+                        detalhe: fase === 'baixando' ? 'Baixando adaptador LoRA' : 'Verificando adaptador LoRA',
+                        progresso: (recebido / total) * 100,
+                    });
+                },
+            );
             const projetorVisual = await prepararProjetorVisual(
                 join(dirname(this.raiz), 'models'),
                 modelo,
@@ -157,6 +171,7 @@ export class MotorLocal {
                         configuracao, backend, contextoTentado, !!projetorVisual, runtimeLfm3 ? 8192 : 2048,
                     ),
                     '--jinja',
+                    ...(adaptador ? ['--lora', adaptador] : []),
                     '--no-webui',
                     ...(runtimeLfm3 ? ['--reasoning', 'off'] : []),
                     ...(projetorVisual ? ['--mmproj', projetorVisual] : []),
