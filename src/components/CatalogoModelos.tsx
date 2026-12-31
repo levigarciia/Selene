@@ -77,6 +77,7 @@ export function CatalogoModelos({
         })
         .sort(
             (primeiro, segundo) =>
+                Number(segundo.familia === 'ajax') - Number(primeiro.familia === 'ajax') ||
                 Number(estado.favoritosCatalogo.includes(segundo.id)) -
                     Number(estado.favoritosCatalogo.includes(primeiro.id)) ||
                 Number(segundo.id === 'qwen3.5-4b-q4') - Number(primeiro.id === 'qwen3.5-4b-q4'),

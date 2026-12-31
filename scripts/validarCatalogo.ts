@@ -29,7 +29,7 @@ export async function validarCatalogo(pagina: Page): Promise<void> {
     await catalogo.waitFor();
     const catalogoModelos = catalogoVisivel([], []);
     const nomes = await catalogo.locator('[data-ui~="item-catalogo"] strong').allTextContents();
-    assert.deepEqual(nomes.slice(0, 2), ['Qwen3.5 4B', 'Qwen3.5 2B']);
+    assert.deepEqual(nomes.slice(0, 2), ['Ajax', 'Qwen3.5 4B']);
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(), catalogoModelos.length);
     await pagina.getByRole('button', { name: 'Família Qwen', exact: true }).click();
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(),
@@ -43,13 +43,11 @@ export async function validarCatalogo(pagina: Page): Promise<void> {
     await catalogo.locator('[data-ui~="item-catalogo"]').first().waitFor();
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(), 1);
     await pagina.getByRole('button', { name: 'Todos os modelos', exact: true }).click();
-    assert.equal(
-        await catalogo.locator('[data-ui~="item-catalogo"]').first().locator('strong').innerText(),
-        'Qwen3.5 9B',
-    );
+    const comFavorito = await catalogo.locator('[data-ui~="item-catalogo"] strong').allTextContents();
+    assert.deepEqual(comFavorito.slice(0, 2), ['Ajax', 'Qwen3.5 9B']);
     const icones = catalogo.locator('[data-ui~="item-catalogo"] [data-ui~="icone-modelo"]');
     assert.equal(await icones.count(), catalogoModelos.filter((modelo) => modelo.familia !== 'liquid').length);
-    assert.ok(await icones.first().evaluate((elemento) => getComputedStyle(elemento).maskImage !== 'none'));
+    assert.ok(await icones.first().evaluate((elemento) => getComputedStyle(elemento).backgroundImage !== 'none'));
     await pagina.screenshot({ path: 'artifacts/selene-catalogo.png' });
     await pagina.getByRole('button', { name: 'Mostrar somente disponíveis', exact: true }).click();
     await pagina.getByText('Nenhum modelo encontrado', { exact: true }).waitFor();
