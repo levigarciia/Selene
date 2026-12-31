@@ -21,7 +21,6 @@ import { prepararReenvioChat } from './reenvioChat';
 import { criarContextoTemporal } from './contextoTemporal';
 import { formatarMemorias, nomesFerramentasMemoria } from '../../shared/memoria';
 import type { Memorias } from './memorias';
-import { planejarBlocoEconomia } from '../../shared/economiaTokens';
 import { RegistroAlteracoes } from './alteracoesTurno';
 import type { Checkpoints } from './checkpoints';
 
@@ -57,10 +56,6 @@ export function resumirResultadoAntigo(resultado: string): string {
     );
 }
 
-/** Texto do pedido como o modelo o recebe, com o bloco de estilo da economia de tokens quando houver. */
-function textoParaModelo(mensagem: Mensagem): string {
-    return mensagem.blocoEconomia ? `${mensagem.texto}\n\n${mensagem.blocoEconomia}` : mensagem.texto;
-}
 
 /** Executa chat ou ferramentas com aprovação vinculada à tarefa e cancelamento propagado. */
 export class Agente {
@@ -247,13 +242,7 @@ export class Agente {
             });
         }
         const pedido = conversa.mensagens.at(-1)!;
-        const economia = planejarBlocoEconomia(
-            conversa.modo === 'code' ? conversa.economiaTokens : undefined, conversa.envioEconomia, {
-            rtk: !!this.dependencias.rtkDisponivel?.(),
-        });
-        conversa.envioEconomia = economia.envio;
-        if (economia.bloco) pedido.blocoEconomia = economia.bloco;
-        else delete pedido.blocoEconomia;
+        delete pedido.blocoEconomia;
         conversa.mensagens.push(resposta);
         if (anteriores.length === 0)
             conversa.titulo = texto.slice(0, 70) || imagens[0]?.nome.slice(0, 70) || 'Nova conversa';
@@ -308,7 +297,7 @@ export class Agente {
                 sistema.content = modelo?.assinatura ? '' : `${instrucaoSistema}\n\n${criarContextoTemporal()}`;
             };
             atualizarData();
-            mensagens.push(await this.mensagemUsuario(textoParaModelo(pedido), imagens));
+            mensagens.push(await this.mensagemUsuario(pedido.texto, imagens));
             if (conversa.modo === 'code' && pastaTrabalho && this.dependencias.checkpoints) {
                 try {
                     await this.dependencias.checkpoints.capturar(conversa.id, resposta.id, pastaTrabalho);
@@ -867,7 +856,7 @@ export class Agente {
             }
             mensagens.push(
                 mensagem.papel === 'user'
-                    ? await this.mensagemUsuario(textoParaModelo(mensagem), mensagem.imagens ?? [])
+                    ? await this.mensagemUsuario(mensagem.texto, mensagem.imagens ?? [])
                     : { role: mensagem.papel, content: conteudo },
             );
             for (const bloco of mensagens.slice(inicio)) origens.set(bloco, mensagem.id);

@@ -184,3 +184,20 @@ test('intercala raciocínio e grupos de 3 e 2 ferramentas no fluxo e no resumo s
     expect(html.indexOf('Segunda análise.')).toBeLessThan(html.lastIndexOf('grupo-acoes'));
     expect(html.indexOf('Fim do teste.')).toBeGreaterThan(html.lastIndexOf('</details>'));
 });
+
+test('raciocínio e ações começam fechados e o aviso de checkpoint não aparece na conversa', () => {
+    for (const estado of ['preparando', 'aguardando', 'executando', 'concluida'] as const) {
+        const html = apresentar({
+            ...mensagem,
+            avisoCheckpoint: 'Checkpoint exige um repositório Git acessível.',
+            raciocinio: 'Análise sintética',
+            faseGeracao: 'raciocinando',
+            acoes: [{ ...mensagem.acoes[0]!, nome: 'escrever_arquivo', estado,
+                argumentos: { caminho: 'exemplo.txt', conteudo: 'Teste' } }],
+        }, true);
+        expect(html.match(/<details\b/g)).toHaveLength(2);
+        expect(html).not.toMatch(/<details[^>]*\sopen=/);
+        expect(html).not.toContain('Checkpoint exige');
+        if (estado === 'aguardando') expect(html).toContain('data-ui="aprovacao"');
+    }
+});

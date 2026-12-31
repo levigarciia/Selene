@@ -175,7 +175,7 @@ export function AcaoConversa({
                 acao.estado === 'aguardando' ? '[&&]:border-[#8c75ad]' : '',
             ].join(' ')}
         >
-            <details open={acao.estado === 'aguardando' || mostrandoEscrita ? true : undefined}>
+            <details>
                 <summary>
                     <IconeAcao
                         nome={escolherIconeAcao(acao)}

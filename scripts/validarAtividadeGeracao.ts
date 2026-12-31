@@ -68,7 +68,7 @@ try {
     mensagem.faseGeracao = 'raciocinando';
     estado.conversaEmExecucao = id;
     await publicar();
-    await pagina.locator('[data-ui~="raciocinio-mensagem"][open] [data-ui~="texto-em-andamento"]').waitFor();
+    await pagina.locator('[data-ui~="raciocinio-mensagem"]:not([open]) [data-ui~="texto-em-andamento"]').waitFor();
     assert.equal(
         await pagina.locator('[data-ui~="conteudo"]').getByText('Trabalhando', { exact: true }).count(),
         0,

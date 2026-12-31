@@ -105,6 +105,11 @@ try {
             const elemento = document.querySelector('[data-estado="preparando"] [data-ui="previa-acao"]');
             return elemento?.textContent === conteudo;
         }, escrita.argumentos.conteudo);
+        if (fragmento === fragmentos[0]) {
+            assert.equal(await bloco.locator('details').getAttribute('open'), null);
+            assert.equal(await previa.isVisible(), false);
+            await bloco.locator('summary').click();
+        }
         assert(await previa.isVisible());
         assert.equal(await bloco.locator('details').getAttribute('open'), '');
         assert.equal(await previa.textContent(), escrita.argumentos.conteudo);

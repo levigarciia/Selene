@@ -17,7 +17,6 @@ import {
 import type { useSelene } from '../hooks/useSelene';
 import { MensagemConversa } from './MensagemConversa';
 import { MenuOpcoesEntrada } from './MenuOpcoesEntrada';
-import { EconomiaTokens } from './EconomiaTokens';
 import { niveisRaciocinio, nomesRaciocinio, resolverNivelRaciocinio } from '../../shared/raciocinio';
 import { CatalogoModelos } from './CatalogoModelos';
 import { ControleChatGpt } from './ControleChatGpt';
@@ -629,13 +628,6 @@ export function TelaConversa({
                                 ]}
                                 alterar={(valor) => alterarOpcoes({ acessoCompleto: valor === 'completo' })}
                             />
-                        <EconomiaTokens
-                            key={`economia-${ativa}`}
-                            economia={conversa?.economiaTokens}
-                            rtkDisponivel={!!estado.rtkDisponivel}
-                            desativado={ocupado}
-                            alterar={(economiaTokens) => alterarOpcoes({ economiaTokens })}
-                        />
                             </div>
                         )}
                         <div className="flex-1" />

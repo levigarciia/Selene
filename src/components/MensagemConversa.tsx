@@ -131,7 +131,6 @@ export const MensagemConversa = memo(function MensagemConversa({
                     '[&_>_summary::-webkit-details-marker]:hidden',
                     '[&[open]_>_summary_svg]:[transform:rotate(90deg)]',
                 ].join(' ')}
-                open={bloco.ultimo && gerando && mensagem.faseGeracao === 'raciocinando'}
             >
                 <summary>
                     <TextoAtividade ativo={bloco.ultimo && gerando && mensagem.faseGeracao === 'raciocinando'}>
@@ -355,9 +354,6 @@ export const MensagemConversa = memo(function MensagemConversa({
                 )}
                 {mensagem.checkpointRestaurado && (
                     <p className="text-xs text-secundario mt-2">Arquivos restaurados.</p>
-                )}
-                {mensagem.avisoCheckpoint && (
-                    <p className="text-xs text-secundario mt-2">Recuperação de arquivos: {mensagem.avisoCheckpoint}</p>
                 )}
                 {mensagem.estado === 'interrompida' && (
                     <span
