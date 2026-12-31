@@ -68,7 +68,8 @@ test('Chat e Code recebem a data atual em todas as chamadas, preservando instru�
                 );
             },
         });
-        await agente.executar(conversa, 'Que dia é hoje?', esquemaConfiguracao.parse({}));
+        // Reserve espaço para testar a data nas duas chamadas sem acionar a compactação.
+        await agente.executar(conversa, 'Que dia é hoje?', esquemaConfiguracao.parse({ contexto: 16384 }));
         expect(conversa.mensagens.at(-1)?.estado).toBe('concluida');
         expect(chamadas).toHaveLength(2);
         for (const mensagens of chamadas) {

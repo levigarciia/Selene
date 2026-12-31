@@ -771,13 +771,13 @@ export class Agente {
                     'para vários trechos únicos independentes. Use apply_patch para mudanças contextuais. ' +
                     'Reserve escrever_arquivo para criação ou substituição integral intencional. ' +
                     'Não contorne a edição pelo terminal.',
-                'Em tarefas longas, antes de iniciar uma nova etapa, escreva uma frase curta sobre o progresso ou o próximo passo. Evite narrar cada ferramenta e repetir avisos.',
+                'Em tarefas longas, resuma o progresso antes de cada etapa. Evite narrar ferramentas e repetir avisos.',
                 'Planeje tarefas complexas, valide os resultados e relate apenas ações realmente concluídas.',
                 'Para trabalhos com várias etapas, use atualizar_plano para registrar objetivos curtos e claros. ' +
                     'Atualize o plano ao iniciar ou concluir cada objetivo, enviando todas as etapas. ' +
                     'Comandos, leituras e arquivos são ações do histórico, não objetivos individuais. ' +
                     'Pedidos simples não precisam de plano. Não marque objetivos incompletos como concluídos.',
-                'Confira os resultados anteriores. Evite repetir escritas já concluídas. Não use npm. Use Bun. Peça esclarecimentos no texto quando necessário.',
+                'Não repita escritas concluídas. Use Bun, não npm. Peça esclarecimentos por texto se necessário.',
                 ...(this.dependencias.web
                     ? [
                           'Use controlar_navegador para interagir com sites ou verificar interfaces HTTP locais. ' +
