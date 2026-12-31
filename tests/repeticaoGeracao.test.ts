@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { Agente } from '../electron/services/agente';
 import { esquemaConfiguracao, esquemaConversa } from '../shared/contratos';
-import { temParagrafosRepetidos, temRepeticaoDegenerada } from '../electron/services/repeticaoGeracao';
+import { copiaResposta, temParagrafosRepetidos, temRepeticaoDegenerada } from '../electron/services/repeticaoGeracao';
 import { ErroRepeticaoGeracao } from '../electron/services/repeticaoGeracao';
 import { receberResposta } from '../electron/services/streaming';
 
@@ -157,3 +157,69 @@ for (const persistente of [false, true]) {
         expect(publicacoes.every((texto) => !texto.includes('```openui'))).toBe(true);
     });
 }
+
+const estufa = 'Uma estufa retém calor e protege as plantas do vento. A ventilação ajuda a regular a umidade e reduz a condensação nas folhas.';
+
+for (const catalogoId of ['ajax-9b-q4', 'lfm3-omni-2b-q4']) {
+    test(`${catalogoId} recupera cópia antiga em partes sem alterar o histórico ou reutilizar o prompt`, async () => {
+        const modelo = { id: randomUUID(), nome: catalogoId, caminho: 'teste.gguf', tamanho: 1, catalogoId };
+        const conversa = esquemaConversa.parse({
+            id: randomUUID(), titulo: 'Teste', modo: 'chat', atualizadoEm: new Date().toISOString(),
+            mensagens: [estufa, estufa, 'Paris.', 'Tentativa incompleta'].map((texto, i) => ({
+                id: randomUUID(), papel: 'assistant', texto, criadoEm: new Date().toISOString(),
+                estado: i === 3 ? 'interrompida' : 'concluida', acoes: [],
+            })),
+        });
+        const enviadas: string[][] = [];
+        const publicadas: string[] = [];
+        const agente = new Agente({
+            salvar: async () => {},
+            publicar: (m) => publicadas.push(m.texto),
+            completar: async (corpo) => {
+                const req = corpo as { messages: { content: string }[]; temperature: number; cache_prompt: boolean };
+                expect(req.temperature).toBe(0.45);
+                expect(req.cache_prompt).toBe(false);
+                enviadas.push(req.messages.map((m) => m.content));
+                if (enviadas.length === 2) return evento('Lima.');
+                return new Response([estufa.slice(0, 30), estufa.slice(30), ' Lima.'].map((content) =>
+                    'data: ' + JSON.stringify({ choices: [{ delta: { content }, finish_reason: content === ' Lima.' ? 'stop' : null }] }) + '\n\n',
+                ).join('') + 'data: [DONE]\n\n');
+            },
+        });
+        await agente.executar(conversa, 'Capital do Peru?', esquemaConfiguracao.parse({ temperatura: 0.45 }), [], modelo);
+        expect(enviadas).toHaveLength(2);
+        expect(enviadas[0].filter((t) => t === estufa)).toHaveLength(1);
+        expect(enviadas[0]).not.toContain('Tentativa incompleta');
+        expect(enviadas[1].join(' ')).not.toContain(estufa);
+        expect(enviadas[1].at(-1)).toBe('Capital do Peru?');
+        expect(publicadas.some((t) => t.includes('estufa'))).toBe(false);
+        expect(conversa.mensagens[1].texto).toBe(estufa);
+        expect(conversa.mensagens.at(-1)?.texto).toBe('Lima.');
+    });
+}
+
+test('limita a recuperação de cópia literal e aceita reprodução solicitada', async () => {
+    for (const repetir of [true, false]) {
+        const conversa = esquemaConversa.parse({
+            id: randomUUID(), titulo: 'Teste', modo: 'chat', atualizadoEm: new Date().toISOString(),
+            mensagens: [{ id: randomUUID(), papel: 'assistant', texto: estufa, criadoEm: new Date().toISOString(),
+                estado: 'concluida', acoes: [] }],
+        });
+        let chamadas = 0;
+        const agente = new Agente({ salvar: async () => {}, publicar: () => {},
+            completar: async () => { chamadas++; return evento(estufa); } });
+        await agente.executar(conversa, repetir ? 'Por favor, repita a resposta' : 'Não repita a resposta',
+            esquemaConfiguracao.parse({}));
+        expect(chamadas).toBe(repetir ? 1 : 2);
+        expect(conversa.mensagens.at(-1)?.estado).toBe(repetir ? 'concluida' : 'erro');
+    }
+});
+
+test('distingue prosa quase idêntica de dados alterados, citações e respostas curtas', () => {
+    const base = estufa + ' A temperatura ideal para cada cultivo depende da espécie e da intensidade da luz durante as 12 horas de exposição.';
+    expect(copiaResposta(base.replace('Uma estufa', 'A estufa'), base)).toBe(true);
+    expect(copiaResposta(base.replace('12', '15'), base)).toBe(false);
+    expect(copiaResposta('> ' + base, base)).toBe(false);
+    expect(copiaResposta('Lima.', 'Lima.')).toBe(false);
+    expect(copiaResposta('```ts\n' + base + '\n```', '```ts\n' + base + '\n```')).toBe(false);
+});

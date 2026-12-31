@@ -58,7 +58,7 @@ try {
             temperature: 0,
             max_tokens: 512,
             stream: true,
-            cache_prompt: true,
+            cache_prompt: false,
             ...parametrosRaciocinio(modelo, 'desativado', 512),
         };
         const bruto = await (await motor.completar(corpo, sinal)).text();

@@ -151,7 +151,7 @@ test('reduz publicações sem perder texto, conclusão ou métricas do agente', 
     expect(conversa.mensagens[1].desempenho?.tokensPorSegundo).toBe(50);
     expect(publicacoes).toBeLessThan(50);
     expect(salvamentos).toBe(2);
-    expect(requisicao.cache_prompt).toBe(true);
+    expect(requisicao.cache_prompt).toBe(false);
     expect(agente.conversaId).toBeNull();
 });
 

@@ -49,7 +49,7 @@ try {
                     seed: 42,
                     max_tokens: 256,
                     ignore_eos: true,
-                    cache_prompt: true,
+                    cache_prompt: false,
                     stream_options: { include_usage: true },
                     chat_template_kwargs: { enable_thinking: false },
                     messages: [{ role: 'user', content: 'Escreva um guia detalhado sobre projetos TypeScript.' }],

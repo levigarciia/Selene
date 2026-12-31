@@ -416,8 +416,8 @@ A compactação também recebe a referência temporal atual.
 
 ## Cache de entrada
 
-A Selene já envia `cache_prompt: true` ao llama.cpp. O reaproveitamento depende do prefixo comum, do modelo
-e do estado do servidor. A data contextual usa apenas dia e fuso, sem horário ou segundos variáveis.
+A Selene envia `cache_prompt: false` em todas as chamadas locais de chat, inclusive resumos e novas tentativas.
+As métricas continuam disponíveis para provedores remotos e registros anteriores.
 
 Medições novas registram `usage.prompt_tokens_details.cached_tokens`, com alternativa em `timings.cache_n`.
 A entrada total prioriza `usage.prompt_tokens`; na ausência dele, soma `timings.prompt_n` e `timings.cache_n`.

@@ -4,7 +4,7 @@ import {
 import { exigeRuntimeLfm3 } from '../../shared/runtimeModelo';
 import { pedeInterrupcaoResposta } from '../../shared/interrupcaoConversa';
 import { prepararReferenciasInterfaces } from './contextoInterfaces';
-import { ErroRepeticaoGeracao } from './repeticaoGeracao';
+import { copiaResposta, permiteReproducao, ErroRepeticaoGeracao } from './repeticaoGeracao';
 import { randomUUID } from 'node:crypto';
 import type { Acao, Configuracao, Conversa, ImagemAnexada, Mensagem, Modelo } from '../../shared/contratos';
 import { parametrosRaciocinio } from '../../shared/raciocinio';
@@ -350,7 +350,11 @@ export class Agente {
             };
             let recuperacoesArgumentos = 0;
             let recuperacoesRepeticao = 0;
-            const anterior = [...anteriores].reverse().find((mensagem) => mensagem.papel === 'assistant');
+            const recentes = conversa.modo === 'chat' && !permiteReproducao(texto)
+                ? anteriores.filter((m) => m.papel === 'assistant' && m.texto.trim()).slice(-8) : [];
+            const interfaces = recentes.filter((m) => m.texto.includes('```openui'))
+                .map((m) => m.texto);
+            const prefixos = recentes.map((m) => m.texto.trim()).filter((t) => t.length >= 80 || t.includes('```openui'));
             const recuperarRepeticao = (erro: ErroRepeticaoGeracao, inicioAcoes: number,
                 inicioTexto: string, inicioRaciocinio: string | undefined) => {
                 controle.signal.throwIfAborted();
@@ -373,7 +377,7 @@ export class Agente {
                         return [`${autor}: ${conteudo}`];
                     }).join('\n\n');
                     mensagens.splice(1, mensagens.length - 2, { role: 'user', content:
-                        'Histórico anterior para referência. Não são pedidos atuais:\n' + historico });
+                        'Responda apenas ao pedido atual, sem copiar respostas anteriores. Histórico para referência:\n' + historico });
                     return;
                 }
                 for (let indice = mensagens.length - 1; !podeReorganizar && indice >= 0; indice--) {
@@ -448,10 +452,9 @@ export class Agente {
                             model: 'local',
                             messages: mensagens,
                             stream: true,
-                            temperature: modelo && !modelo.openrouter && exigeRuntimeLfm3(modelo)
-                                ? 0 : configuracao.temperatura,
+                            temperature: configuracao.temperatura,
                             max_tokens: maxTokensResposta,
-                            cache_prompt: true,
+                            cache_prompt: false,
                             stream_options: { include_usage: true },
                             ...parametrosRaciocinio(modelo, conversa.nivelRaciocinio, maxTokensResposta),
                             ...(ferramentas.length ? { tools: ferramentas, tool_choice: 'auto' } : {}),
@@ -461,12 +464,16 @@ export class Agente {
                     controle.signal,
                     (trecho) => {
                         textoPendente += trecho;
-                        if (conversa.modo === 'chat' && anterior?.texto.includes('```openui')) {
-                            const tentativa = resposta.texto.slice(inicioTexto.length) + textoPendente;
-                            if (repeteInterfaceAnterior(tentativa, anterior.texto, texto)) {
+                        if (interfaces.length && trecho.includes('`')) {
+                            const parcial = resposta.texto.slice(inicioTexto.length) + textoPendente;
+                            if (parcial.trimEnd().endsWith('```') &&
+                                interfaces.some((base) => repeteInterfaceAnterior(parcial, base, texto)))
                                 throw new ErroRepeticaoGeracao();
-                            }
-                            if (anterior.texto.trim().startsWith(tentativa.trim())) return;
+                        }
+                        if (resposta.texto.length === inicioTexto.length && prefixos.length) {
+                            const inicio = textoPendente.trim();
+                            if (prefixos.some((base) => base.startsWith(inicio) ||
+                                (base.length >= 120 && inicio.startsWith(base) && /\s/.test(inicio[base.length])))) return;
                         }
                         resposta.faseGeracao = 'respondendo';
                         resposta.texto += textoPendente;
@@ -505,8 +512,15 @@ export class Agente {
                     return null;
                 });
                 if (!resultado) continue;
-                if (conversa.modo === 'chat'
-                    && repeteInterfaceAnterior(resultado.texto, anterior?.texto ?? '', texto)) {
+                const copia = !resultado.chamadas.length && recentes.find((m) => copiaResposta(resultado.texto, m.texto));
+                const visual = interfaces.length ? resultado.texto : '';
+                if (copia || interfaces.some((base) => repeteInterfaceAnterior(visual, base, texto))) {
+                    if (copia) {
+                        for (const mensagem of mensagens) {
+                            if (mensagem.role === 'assistant' && mensagem.content === copia.texto)
+                                mensagem.content = '[Resposta anterior omitida para evitar repetição]';
+                        }
+                    }
                     recuperarRepeticao(new ErroRepeticaoGeracao(), inicioAcoes, inicioTexto, inicioRaciocinio);
                     continue;
                 }
@@ -800,6 +814,7 @@ export class Agente {
         const indice = checkpoint ? anteriores.findIndex((mensagem) => mensagem.id === checkpoint.ateMensagemId) : -1;
         if (checkpoint && indice < 0) throw new Error('O resumo aponta para uma mensagem ausente no histórico.');
         const selecionadas = anteriores.slice(indice + 1);
+        const vistas = new Set<string>();
         if (checkpoint && indice >= 0)
             mensagens.push({
                 role: 'assistant',
@@ -825,10 +840,17 @@ export class Agente {
                     });
                 }
             }
+            let conteudo = mensagem.texto;
+            if (conversa.modo === 'chat' && mensagem.papel === 'assistant') {
+                const chave = conteudo.trim();
+                if (mensagem.estado !== 'concluida') conteudo = '[Resposta anterior não concluída]';
+                else if (chave.length >= 80 && vistas.has(chave)) conteudo = '[Resposta repetida no histórico]';
+                else if (chave.length >= 80) vistas.add(chave);
+            }
             mensagens.push(
                 mensagem.papel === 'user'
                     ? await this.mensagemUsuario(textoParaModelo(mensagem), mensagem.imagens ?? [])
-                    : { role: mensagem.papel, content: mensagem.texto },
+                    : { role: mensagem.papel, content: conteudo },
             );
             for (const bloco of mensagens.slice(inicio)) origens.set(bloco, mensagem.id);
         }

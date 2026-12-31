@@ -295,7 +295,7 @@ export class MotorLocal {
         return fetch(`http://127.0.0.1:${this.porta}/v1/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.chave}` },
-            body: JSON.stringify(corpo),
+            body: JSON.stringify({ ...(corpo as object), cache_prompt: false }),
             signal: sinal,
         });
     }

@@ -45,3 +45,30 @@ export class ErroRepeticaoGeracao extends Error {
         super('O modelo entrou em repetição. A geração foi interrompida para evitar um ciclo.');
     }
 }
+
+/** Compara prosa entre turnos. Preserva respostas curtas, citações e alterações de dados. */
+export function copiaResposta(texto: string, anterior: string): boolean {
+    const normalizar = (valor: string) => valor.trim().replace(/\s+/g, ' ');
+    const atual = normalizar(texto);
+    const base = normalizar(anterior);
+    if (base.length < 80 || atual.length < 80 || /^(?:>|["“])/.test(atual) || base.includes('```')) return false;
+    if (atual === base || (base.length >= 120 && atual.startsWith(base + ' '))) return true;
+    if (atual.includes('```') || base.length < 160 || Math.abs(atual.length - base.length) > base.length * 0.1)
+        return false;
+    if (atual.match(/\d+/g)?.join('|') !== base.match(/\d+/g)?.join('|')) return false;
+    const a = trigramas(atual);
+    const b = trigramas(base);
+    if (Math.min(a.size, b.size) < 25) return false;
+    let comuns = 0;
+    for (const trecho of a) if (b.has(trecho)) comuns++;
+    return comuns / (a.size + b.size - comuns) >= 0.85;
+}
+
+export function permiteReproducao(pedido: string): boolean {
+    const texto = pedido.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const verbos = /\b(?:repita|repete|reenvie|reenvia|reproduza|transcreva|cite|copie|recite|mostr[ae] (?:novamente|de novo)|repeat|resend)\b/g;
+    for (const pedido of texto.matchAll(verbos)) {
+        if (!/\b(?:nao|nunca|nem|don't|do not)\s+$/.test(texto.slice(0, pedido.index))) return true;
+    }
+    return false;
+}

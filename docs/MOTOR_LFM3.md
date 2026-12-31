@@ -72,8 +72,7 @@ nenhum resultado de velocidade ROCm foi validado.
 
 ## Controle de repetição
 
-As respostas de texto do LFM3 local usam temperatura zero, conforme a recomendação oficial da Liquid AI.
-Os demais modelos preservam a temperatura configurada. Isso não altera a amostragem da síntese de voz.
+O LFM3 local usa a temperatura configurada para texto. A síntese de voz mantém sua própria amostragem.
 
 O leitor de streaming detecta sequências extensas repetidas em texto, raciocínio e argumentos de ferramentas.
 Ao detectar um ciclo, cancela a leitura e descarta o conteúdo dessa tentativa antes de executar ferramentas.
