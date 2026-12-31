@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { executarProcesso } from './processos';
 import type { Conversa } from '../../shared/contratos';
 import { esquemaPlano } from '../../shared/atividade';
+import { avisoReescrita, economiaEdicao, editarTexto, esquemaEditar } from './edicoes';
 import { prepararPatch } from './patch';
 import { gravarAtomico } from './arquivosSeguros';
 import { esquemaComputador, ferramentaComputador, type ServicoComputador } from '../../shared/computador';
@@ -24,8 +25,9 @@ import { lerPullRequest } from './repositorio';
 const texto = z.string().min(1).max(30000);
 const esquemaLer = z.object({ caminho: texto, inicio: z.number().int().min(1).default(1) });
 const esquemaListar = z.object({ caminho: texto.default('.') });
-const esquemaEscrever = z.object({ caminho: texto, conteudo: z.string().max(200000) });
-const esquemaEditar = z.object({ caminho: texto, anterior: texto, novo: z.string().max(200000) });
+const esquemaEscrever = z.object({
+    caminho: texto, conteudo: z.string().max(200000), substituirTudo: z.boolean().optional(),
+});
 const esquemaTerminal = z.object({ comando: texto, pasta: texto.default('.') });
 const esquemaPatch = z.object({ patch: z.string().min(1).max(200000) });
 
@@ -66,14 +68,13 @@ export const ferramentas = [
     ),
     definir(
         'listar_arquivos',
-        'Lista uma pasta. Caminhos relativos partem da pasta de trabalho. Com acesso completo, use um caminho absoluto ' +
-            'para operar fora dela.',
+        'Lista a pasta indicada ou a pasta de trabalho.',
         { caminho: { type: 'string' } },
         [],
     ),
     definir(
         'ler_arquivo',
-        'Lê até 400 linhas de texto, com numeração. Aceita caminho absoluto quando o acesso completo está ativado.',
+        'Lê até 400 linhas numeradas.',
         {
             caminho: { type: 'string' },
             inicio: { type: 'integer', minimum: 1 },
@@ -82,24 +83,27 @@ export const ferramentas = [
     ),
     definir(
         'escrever_arquivo',
-        'Cria ou substitui um arquivo. Fora do acesso completo, requer aprovação individual. ' +
-            'Aceita caminho absoluto quando o acesso completo está ativado.',
+        'Cria arquivos. Para sobrescrever ≥4000 caracteres, exija substituirTudo=true. Prefira editar_arquivo.',
         {
             caminho: { type: 'string' },
+            substituirTudo: { type: 'boolean' },
             conteudo: { type: 'string' },
         },
         ['caminho', 'conteudo'],
     ),
     definir(
         'editar_arquivo',
-        'Substitui uma ocorrência textual única e exata. Fora do acesso completo, requer aprovação individual. ' +
-            'Aceita caminho absoluto quando o acesso completo está ativado.',
+        'Use anterior/novo ou edicoes com pares únicos no original, sem números de linha.',
         {
             caminho: { type: 'string' },
             anterior: { type: 'string' },
             novo: { type: 'string' },
+            edicoes: { type: 'array', minItems: 1, maxItems: 50, items: {
+                type: 'object', properties: { anterior: { type: 'string' }, novo: { type: 'string' } },
+                required: ['anterior', 'novo'], additionalProperties: false,
+            } },
         },
-        ['caminho', 'anterior', 'novo'],
+        ['caminho'],
     ),
     definir(
         'executar_terminal',
@@ -384,19 +388,23 @@ export async function prepararFerramenta(
         if (erro.code === 'ENOENT' && nome === 'escrever_arquivo') return null;
         throw erro;
     });
-    const conteudo =
-        'conteudo' in argumentos
-            ? argumentos.conteudo
-            : (() => {
-                  if (original === null || original.split(argumentos.anterior).length !== 2) {
-                      throw new Error('O trecho anterior deve existir exatamente uma vez no arquivo.');
-                  }
-                  return original.replace(argumentos.anterior, () => argumentos.novo);
-              })();
-    const previa =
-        'anterior' in argumentos
-            ? `Arquivo: ${caminho}\n\nTrecho atual:\n${argumentos.anterior}\n\nNovo trecho:\n${argumentos.novo}`
-            : `Arquivo: ${caminho}\n\n${original === null ? 'Novo arquivo' : 'Substituição integral'}:\n${conteudo}`;
+    let conteudo: string;
+    let previa: string;
+    let aviso = '';
+    if ('conteudo' in argumentos) {
+        if (original !== null && original.length >= 4000 && !argumentos.substituirTudo)
+            throw new Error('Arquivo existente grande. Use editar_arquivo ou apply_patch. Só para substituição integral intencional, informe substituirTudo=true.');
+        conteudo = argumentos.conteudo;
+        if (original !== null) aviso = avisoReescrita(original, conteudo);
+        previa = `Arquivo: ${caminho}\n\n${original === null ? 'Novo arquivo' : 'Substituição integral'}:\n${conteudo}`;
+    } else {
+        if (original === null) throw new Error('Arquivo inexistente.');
+        const pares = 'edicoes' in argumentos ? argumentos.edicoes : [argumentos];
+        conteudo = editarTexto(original, pares);
+        previa = `Arquivo: ${caminho}\n\n` + pares.map(({ anterior, novo }) =>
+            `Trecho atual:\n${anterior}\n\nNovo trecho:\n${novo}`).join('\n\n');
+        aviso = economiaEdicao(nome, argumentos, [{ caminho: argumentos.caminho, conteudo }]);
+    }
     return {
         argumentos,
         aprovacao: true,
@@ -414,7 +422,7 @@ export async function prepararFerramenta(
             await mkdir(dirname(destino), { recursive: true });
             sinal.throwIfAborted();
             await gravarAtomico(destino, conteudo);
-            return `Arquivo salvo: ${destino}`;
+            return `Arquivo salvo: ${destino}${aviso}`;
         },
     };
 }

@@ -297,6 +297,11 @@ export class Agente {
             if (sistema.role !== 'system' || typeof sistema.content !== 'string') {
                 throw new Error('O contexto precisa começar com as instruções do sistema.');
             }
+            if (conversa.modo === 'code' && modelo) {
+                if (exigeRuntimeLfm3(modelo)) sistema.content += '\nPrefira editar_arquivo com um único par anterior/novo.';
+                else if (modelo.catalogoId?.startsWith('ajax-'))
+                    sistema.content += '\nAgrupe mudanças independentes em editar_arquivo com edicoes.';
+            }
             // Inscrições usam as instruções do próprio harness (CLAUDE.md, AGENTS.md); a Selene não injeta as suas.
             const instrucaoSistema = modelo?.assinatura ? '' : sistema.content;
             const atualizarData = () => {
@@ -764,10 +769,10 @@ export class Agente {
                 'Sempre use vincular_pull_request imediatamente após criar um PR ou começar a trabalhar em um PR ' +
                     'existente, passando o endereço completo. Criar pelo terminal não registra o vínculo. ' +
                     'Use listar_pull_requests para conferir os vínculos e desvincular_pull_request para remover um vínculo.',
-                'Prefira apply_patch para editar arquivos existentes com alterações pequenas e contexto exato. ' +
-                    'editar_arquivo também permite substituir um trecho único. Use escrever_arquivo para criar arquivos ' +
-                    'ou quando a tarefa exigir uma substituição integral. Não reescreva um arquivo inteiro ' +
-                    'para alterar poucas linhas e não use o terminal para contornar a ferramenta de edição.',
+                'Para poucas linhas, envie só o trecho alterado. Use editar_arquivo com anterior/novo ou edicoes ' +
+                    'para vários trechos únicos independentes. Use apply_patch para mudanças contextuais. ' +
+                    'Reserve escrever_arquivo para criação ou substituição integral intencional. ' +
+                    'Não contorne a edição pelo terminal.',
                 'Planeje tarefas complexas, valide os resultados e relate apenas ações realmente concluídas.',
                 'Para trabalhos com várias etapas, use atualizar_plano para registrar objetivos curtos e claros. ' +
                     'Atualize o plano ao iniciar ou concluir cada objetivo, enviando todas as etapas. ' +

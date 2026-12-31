@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { economiaEdicao } from './edicoes';
 import { gravarAtomico } from './arquivosSeguros';
 
 type Trecho = { contexto: string; anterior: string[]; novo: string[]; fim: boolean };
@@ -167,7 +168,10 @@ export async function prepararPatch(patch: string, resolver: (caminho: string) =
                 }
                 throw erro;
             }
-            return `Patch aplicado:\n${[...arquivos.keys()].join('\n')}`;
+            const completos = [...arquivos.values()].flatMap(({ origem, novo }) =>
+                novo === null ? [] : [{ caminho: origem, conteudo: novo }]);
+            return `Patch aplicado:\n${[...arquivos.keys()].join('\n')}` +
+                economiaEdicao('apply_patch', { patch }, completos);
         },
     };
 }
