@@ -168,7 +168,7 @@ export class MotorLocal {
                     '-np',
                     '1',
                     ...argumentosMemoriaMotor(
-                        configuracao, backend, contextoTentado, !!projetorVisual, runtimeLfm3 ? 8192 : 2048,
+                        configuracao, backend, contextoTentado, !!projetorVisual, adaptador ? 16384 : runtimeLfm3 ? 8192 : 2048,
                     ),
                     '--jinja',
                     ...(adaptador ? ['--lora', adaptador] : []),
