@@ -22,7 +22,7 @@ test('recolhe cada sequência mesmo antes do texto posterior durante a geração
     const acoes = [acao(), acao(), acao('ler_pagina_web', 'concluida', 13)];
     const blocos = agruparAtividade(mensagem(acoes));
     expect(blocos.map((bloco) => bloco.tipo)).toEqual(['texto', 'grupo', 'texto', 'acao']);
-    expect(blocos[1]).toEqual({ tipo: 'grupo', acoes: acoes.slice(0, 2) });
+    expect(blocos[1]).toMatchObject({ tipo: 'grupo', acoes: acoes.slice(0, 2) });
     expect(agruparAtividade(mensagem(acoes.slice(0, 2), 'Antes.')).map((bloco) => bloco.tipo)).toEqual([
         'texto',
         'grupo',
@@ -69,4 +69,20 @@ test('resume quantidades e conta arquivos distintos em vez de operações de esc
         'Executou 1 comando, alterou 1 arquivo e fez 1 leitura',
     );
     expect(resumirAcoes([acao(), acao(), acao(), acao('ler_pagina_web')])).toBe('Fez 3 pesquisas e leu 1 página');
+});
+
+test('raciocínio entre chamadas fica no grupo até o comentário, sem ocultar erros ou aprovações', () => {
+    for (const estado of ['erro', 'aguardando'] as const) {
+        const atual = mensagem([acao('executar_terminal'), acao('editar_arquivo'), acao('ler_arquivo', estado, 13)]);
+        atual.raciocinio = 'Primeiro.Segundo.';
+        atual.trechosRaciocinio = [
+            { inicio: 0, aposAcoes: 0, posicaoTexto: 6 },
+            { inicio: 9, aposAcoes: 1, posicaoTexto: 6 },
+        ];
+        const blocos = agruparAtividade(atual);
+        expect(blocos.map((b) => b.tipo)).toEqual(['texto', 'grupo', 'texto', 'acao']);
+        const grupo = blocos[1];
+        expect(grupo.tipo === 'grupo' && grupo.itens.map((b) => b.tipo))
+            .toEqual(['raciocinio', 'acao', 'raciocinio', 'acao']);
+    }
 });

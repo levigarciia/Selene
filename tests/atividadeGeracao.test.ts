@@ -171,17 +171,17 @@ test('intercala raciocínio e grupos de 3 e 2 ferramentas no fluxo e no resumo s
     const final = esquemaConversa.parse(JSON.parse(JSON.stringify(conversa))).mensagens.at(-1)!;
     expect(final.estado).toBe('concluida');
     expect(final.trechosRaciocinio?.map((t) => t.aposAcoes)).toEqual([0, 3]);
-    expect(durante.match(/Raciocinando/g)).toHaveLength(1);
-    expect(durante.indexOf('grupo-acoes')).toBeGreaterThan(durante.indexOf('Primeira análise'));
+    expect(durante).toContain('Raciocinando');
+    expect(durante.indexOf('grupo-acoes')).toBeLessThan(durante.indexOf('Primeira análise'));
     expect(durante.indexOf('Segunda análise')).toBeGreaterThan(durante.indexOf('grupo-acoes'));
     const resumo = obterResumoTrabalho(final)!;
     expect(resumo.atividade.map((b) => b.tipo === 'grupo' ? b.acoes.length : b.tipo))
-        .toEqual(['raciocinio', 3, 'raciocinio', 2]);
+        .toEqual([5]);
     expect(resumo.textoFinal).toBe('Fim do teste.');
     const html = renderToStaticMarkup(createElement(MensagemConversa, { mensagem: final, modo: 'code', executar }));
     expect(html.match(/raciocinio-mensagem"/g)).toHaveLength(2);
-    expect(html.match(/data-ui="grupo-acoes"/g)).toHaveLength(2);
-    expect(html.indexOf('Segunda análise.')).toBeLessThan(html.lastIndexOf('grupo-acoes'));
+    expect(html.match(/data-ui="grupo-acoes"/g)).toHaveLength(1);
+    expect(html.indexOf('Segunda análise.')).toBeGreaterThan(html.indexOf('grupo-acoes'));
     expect(html.indexOf('Fim do teste.')).toBeGreaterThan(html.lastIndexOf('</details>'));
 });
 
@@ -195,9 +195,24 @@ test('raciocínio e ações começam fechados e o aviso de checkpoint não apare
             acoes: [{ ...mensagem.acoes[0]!, nome: 'escrever_arquivo', estado,
                 argumentos: { caminho: 'exemplo.txt', conteudo: 'Teste' } }],
         }, true);
-        expect(html.match(/<details\b/g)).toHaveLength(2);
+        expect(html.match(/<details\b/g)).toHaveLength(estado === 'aguardando' ? 2 : 3);
         expect(html).not.toMatch(/<details[^>]*\sopen=/);
         expect(html).not.toContain('Checkpoint exige');
         if (estado === 'aguardando') expect(html).toContain('data-ui="aprovacao"');
     }
+});
+
+test('Code em andamento reúne o raciocínio no grupo de ações e mantém ações acessíveis', () => {
+    const html = renderToStaticMarkup(createElement(MensagemConversa, {
+        modo: 'code', emExecucao: true, executar,
+        mensagem: { ...mensagem, raciocinio: 'Análise inicial. Outra etapa.',
+            trechosRaciocinio: [{ inicio: 0, posicaoTexto: 0, aposAcoes: 0 },
+                { inicio: 16, posicaoTexto: 0, aposAcoes: 1 }] },
+    }));
+    expect(html).toContain('Trabalhando há');
+    expect(html.match(/raciocinio-mensagem"/g)).toHaveLength(2);
+    expect(html.match(/data-ui="grupo-acoes"/g)).toHaveLength(1);
+    expect(html).toContain('Outra etapa.');
+    expect(html).toContain('Lendo');
+    expect(html).not.toContain('data-ui="autor"');
 });

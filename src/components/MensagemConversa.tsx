@@ -7,9 +7,9 @@ import {
     SpeakerHighIcon,
     StopIcon,
 } from '@phosphor-icons/react';
-import { lazy, memo, Suspense, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useState } from 'react';
 import type { Mensagem, PonteSelene } from '../../shared/contratos';
-import { agruparAtividade, obterResumoTrabalho } from '../../shared/atividade';
+import { type BlocoApresentacao, agruparAtividade, obterResumoTrabalho } from '../../shared/atividade';
 import { GrupoAcoesConversa } from './GrupoAcoesConversa';
 import type { Executar } from './Configuracoes';
 import { AcaoConversa } from './AcaoConversa';
@@ -78,6 +78,16 @@ function Texto({ texto, openui = false, gerando = false, enviar }: {
     );
 }
 
+function TempoTrabalho({ inicio }: { inicio: string }) {
+    const [agora, definirAgora] = useState(Date.now);
+    useEffect(() => {
+        const timer = setInterval(() => definirAgora(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, []);
+    const segundos = Math.max(0, Math.floor((agora - Date.parse(inicio)) / 1000)) || 0;
+    return <span className="tabular-nums">Trabalhando há {segundos >= 60 ? Math.floor(segundos / 60) + ' min ' : ''}{segundos % 60} s</span>;
+}
+
 /** Apresenta o texto e recolhe sequências concluídas na ordem real da conversa. */
 export const MensagemConversa = memo(function MensagemConversa({
     mensagem,
@@ -117,8 +127,10 @@ export const MensagemConversa = memo(function MensagemConversa({
     const gerando = emExecucao && mensagem.estado === 'gerando' && !mensagem.concluidoEm;
     const resumo = modo === 'code' ? obterResumoTrabalho(mensagem) : null;
     const podeOuvir = !!alternarFala && mensagem.papel === 'assistant' && !gerando && !!mensagem.texto.trim();
-    const atividade = (resumo?.atividade ?? agruparAtividade(mensagem)).map((bloco, indice) =>
-        bloco.tipo === 'texto' ? (
+    const trabalhando = gerando && modo === 'code' && mensagem.papel === 'assistant';
+    const blocos = resumo?.atividade ?? agruparAtividade(mensagem);
+    function apresentarBloco(bloco: BlocoApresentacao, indice: number): React.ReactNode {
+        return bloco.tipo === 'texto' ? (
             <Texto key={`texto-${indice}`} texto={bloco.texto} openui={mensagem.papel === 'assistant'}
                 gerando={gerando} enviar={enviarOpenUI} />
         ) : bloco.tipo === 'raciocinio' ? (
@@ -145,9 +157,12 @@ export const MensagemConversa = memo(function MensagemConversa({
                 key={`grupo-${bloco.acoes[0]!.id}`}
                 acoes={bloco.acoes}
                 emExecucao={gerando}
-                ponte={ponte}
-                executar={executar}
-            />
+                comRaciocinio={bloco.itens.some((item) => item.tipo === 'raciocinio')}
+                raciocinando={gerando && mensagem.faseGeracao === 'raciocinando' &&
+                    bloco.itens.some((item) => item.tipo === 'raciocinio' && item.ultimo)}
+            >
+                {bloco.itens.map(apresentarBloco)}
+            </GrupoAcoesConversa>
         ) : (
             <AcaoConversa
                 key={bloco.acao.id}
@@ -156,8 +171,9 @@ export const MensagemConversa = memo(function MensagemConversa({
                 ponte={ponte}
                 executar={executar}
             />
-        ),
-    );
+        );
+    }
+    const atividade = blocos.map(apresentarBloco);
     const mostrarNavegador =
         gerando &&
         previaNavegador?.origem === 'navegador' &&
@@ -179,7 +195,11 @@ export const MensagemConversa = memo(function MensagemConversa({
                     : '',
             ].join(' ')}
         >
-            <div
+            {trabalhando ? (
+                <div data-ui="tempo-trabalho" className="mb-3 border-b border-borda pb-2 text-[14px] leading-[22px] text-secundario">
+                    <TempoTrabalho inicio={mensagem.criadoEm} />
+                </div>
+            ) : <div
                 data-ui="autor"
                 className={[
                     'text-secundario text-[11px] mb-[9px]',
@@ -189,7 +209,7 @@ export const MensagemConversa = memo(function MensagemConversa({
                 ].join(' ')}
             >
                 {mensagem.papel === 'user' ? 'Você' : 'Selene'}
-            </div>
+            </div>}
             <div
                 data-ui="conteudo"
                 className={[
@@ -221,7 +241,12 @@ export const MensagemConversa = memo(function MensagemConversa({
                         ))}
                     </details>
                 )}
-                <div data-ui="atividade-tarefa">
+                <div data-ui="atividade-tarefa" className={trabalhando ? [
+                    'flex flex-col gap-3 text-[14px] leading-[1.6]',
+                    '[&>[data-ui~=markdown]]:my-0! [&>[data-ui~=grupo-acoes]]:my-0',
+                    '[&>[data-ui~=acao]]:my-0! [&_summary]:text-[14px]!',
+                    '[&_[data-ui~=grupo-acoes]>summary>span:first-child]:opacity-60',
+                ].join(' ') : undefined}>
                         {resumo ? (
                             <>
                                 <details data-ui="resumo-trabalho" className="mb-[10px] text-secundario group/trabalho">
@@ -386,7 +411,7 @@ export const MensagemConversa = memo(function MensagemConversa({
                     </span>
                 )}
                 {mensagem.papel === 'assistant' &&
-                    (!!tokens || podeOuvir ||
+                    !trabalhando && (!!tokens || podeOuvir ||
                         (modo === 'chat' && regerar && !gerando)) && (
                         <div
                             data-ui="velocidade-mensagem"

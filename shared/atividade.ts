@@ -17,7 +17,7 @@ type BlocoAtividade =
     | { tipo: 'texto'; texto: string }
     | { tipo: 'raciocinio'; texto: string; inicio: number; ultimo: boolean }
     | { tipo: 'acao'; acao: Acao };
-type BlocoApresentacao = BlocoAtividade | { tipo: 'grupo'; acoes: Acao[] };
+export type BlocoApresentacao = BlocoAtividade | { tipo: 'grupo'; acoes: Acao[]; itens: BlocoAtividade[] };
 
 /** Use para separar a atividade encerrada da resposta final sem alterar o histórico. */
 export function obterResumoTrabalho(mensagem: Mensagem) {
@@ -39,34 +39,26 @@ export function obterResumoTrabalho(mensagem: Mensagem) {
 export function agruparAtividade(mensagem: Mensagem, limite = mensagem.texto.length): BlocoApresentacao[] {
     const blocos = montarAtividade(mensagem, limite);
     const resultado: BlocoApresentacao[] = [];
-    let indice = 0;
-    while (indice < blocos.length) {
-        const bloco = blocos[indice]!;
-        if (bloco.tipo !== 'acao') {
-            resultado.push(bloco);
-            indice += 1;
-            continue;
-        }
-        const agrupavel = (acao: Acao) => ['concluida', 'preparando', 'executando'].includes(acao.estado);
-        if (!agrupavel(bloco.acao)) {
-            resultado.push(bloco);
-            indice++;
-            continue;
-        }
-        const inicio = indice;
-        const acoes: Acao[] = [];
-        while (indice < blocos.length) {
-            const atual = blocos[indice]!;
-            if (atual.tipo === 'raciocinio' || (atual.tipo === 'texto' && atual.texto.trim())) break;
-            if (atual.tipo === 'acao') {
-                if (!agrupavel(atual.acao)) break;
-                acoes.push(atual.acao);
-            }
-            indice += 1;
-        }
-        if (acoes.length > 1) resultado.push({ tipo: 'grupo', acoes });
-        else resultado.push(...blocos.slice(inicio, indice));
+    let itens: BlocoAtividade[] = [];
+    let acoes: Acao[] = [];
+    function fecharGrupo() {
+        if (acoes.length && itens.length > 1) resultado.push({ tipo: 'grupo', acoes, itens });
+        else resultado.push(...itens);
+        itens = [];
+        acoes = [];
     }
+    for (const bloco of blocos) {
+        if (bloco.tipo === 'texto' && !bloco.texto.trim()) continue;
+        if (bloco.tipo === 'texto' || (bloco.tipo === 'acao' &&
+            !['concluida', 'preparando', 'executando'].includes(bloco.acao.estado))) {
+            fecharGrupo();
+            resultado.push(bloco);
+            continue;
+        }
+        itens.push(bloco);
+        if (bloco.tipo === 'acao') acoes.push(bloco.acao);
+    }
+    fecharGrupo();
     return resultado;
 }
 

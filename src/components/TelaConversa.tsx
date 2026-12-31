@@ -464,6 +464,8 @@ export function TelaConversa({
                             '[&_textarea]:border-0 [&_textarea]:border-solid [&_textarea]:border-current',
                             '[&_textarea::placeholder]:text-discreto',
                         ].join(' '),
+                        emExecucaoAqui && modo === 'code'
+                            ? 'rounded-[16px]! pt-[13px]! pb-[10px]! [&_textarea]:min-h-[44px]!' : '',
                         arrastando ? '[&&]:[outline:1px_solid_#8d9de0]' : '',
                     ].join(' ')}
                     onDragOver={(evento) => {
@@ -531,7 +533,7 @@ export function TelaConversa({
                         ref={campoMensagem}
                         aria-label="Mensagem"
                         placeholder={modo === 'code' ? 'Descreva o que você quer fazer' : 'Escreva sua mensagem'}
-                        rows={3}
+                        rows={emExecucaoAqui && modo === 'code' ? 2 : 3}
                         maxLength={30000}
                         value={texto}
                         onChange={(evento) => definirTexto(evento.target.value)}

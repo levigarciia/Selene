@@ -761,6 +761,7 @@ export class Agente {
                     'para vários trechos únicos independentes. Use apply_patch para mudanças contextuais. ' +
                     'Reserve escrever_arquivo para criação ou substituição integral intencional. ' +
                     'Não contorne a edição pelo terminal.',
+                'Em tarefas longas, antes de iniciar uma nova etapa, escreva uma frase curta sobre o progresso ou o próximo passo. Evite narrar cada ferramenta e repetir avisos.',
                 'Planeje tarefas complexas, valide os resultados e relate apenas ações realmente concluídas.',
                 'Para trabalhos com várias etapas, use atualizar_plano para registrar objetivos curtos e claros. ' +
                     'Atualize o plano ao iniciar ou concluir cada objetivo, enviando todas as etapas. ' +
