@@ -24,8 +24,6 @@ const limiteFixadasInjetadas = 10;
 const limiteRelevantes = 5;
 const limiarDuplicada = 0.6;
 
-/** Modelo gratuito do OpenRouter que escolhe automaticamente um provedor sem custo disponível. */
-export const modeloExtracaoMemoria = 'openrouter/free';
 
 /** Ferramentas oferecidas ao modelo principal para que ele mesmo registre o que aprende, sem uma segunda chamada. */
 export const ferramentasMemoria = [
@@ -113,31 +111,4 @@ export function formatarMemorias(memorias: readonly Memoria[]): string {
         'Use quando forem relevantes, sem mencionar que vieram da memória.' +
         (linhas.length ? `\n${linhas.join('\n')}` : '\nNenhuma memória relevante para esta mensagem.')
     );
-}
-
-export const instrucaoExtracaoMemoria =
-    'Você extrai memórias. Analise a transcrição e retorne SOMENTE fatos duráveis sobre o usuário, úteis em muitas ' +
-    'conversas futuras: nome, profissão, cidade, família, projetos longos, objetivos e preferências fortes. ' +
-    'Ignore pedidos pontuais, humor do momento, assuntos do dia, falas do assistente, segredos e credenciais. ' +
-    'No máximo 2 fatos, cada um com uma frase curta em português, em terceira pessoa. ' +
-    'Não repita fatos já conhecidos. Se nada durável apareceu, retorne []. ' +
-    `Responda apenas com um array JSON de objetos {"texto", "categoria"}, categoria em: ${categoriasMemoria.join(', ')}.`;
-
-/** Interpreta a resposta da extração, tolerando cercas de código, raciocínio e comentários ao redor do JSON. */
-export function interpretarExtracao(bruto: string): z.infer<typeof esquemaLembrar>[] {
-    const texto = bruto.replace(/<think>[\s\S]*?<\/think>/g, '');
-    const inicio = texto.indexOf('[');
-    const fim = texto.lastIndexOf(']');
-    if (inicio < 0 || fim <= inicio) return [];
-    let dados: unknown;
-    try {
-        dados = JSON.parse(texto.slice(inicio, fim + 1));
-    } catch {
-        return [];
-    }
-    if (!Array.isArray(dados)) return [];
-    return dados.flatMap((item) => {
-        const validado = esquemaLembrar.safeParse(item);
-        return validado.success ? [validado.data] : [];
-    });
 }

@@ -1,7 +1,7 @@
 import { BrowserWindow, session, type NativeImage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { validarUrlWeb, type ComandoNavegador, type ServicoWeb, type PreviaNavegador } from '../../shared/web';
-import { observarPagina, interagirPagina, extrairResultadosPesquisa } from './paginaWeb';
+import { observarPagina, interagirPagina, extrairResultadosPesquisa, extrairResultadosImagens } from './paginaWeb';
 import { validarDestinoPublico } from './enderecoWeb';
 
 type Pagina = {
@@ -245,6 +245,28 @@ export class Navegador implements ServicoWeb {
             }
         }
         throw new Error('Nenhum mecanismo retornou fontes legíveis no prazo. Tente novamente mais tarde.');
+    }
+
+    async pesquisarImagens(consulta: string, sinal: AbortSignal): Promise<string> {
+        const pagina = this.criar();
+        this.temporarias.add(pagina);
+        try {
+            const imagens = await this.limitar(pagina, sinal, async () => {
+                try {
+                    await pagina.janela.loadURL(`https://www.bing.com/images/search?q=${encodeURIComponent(consulta)}`);
+                } catch (erro) {
+                    if (!(erro instanceof Error) || !erro.message.includes('ERR_ABORTED')) throw erro;
+                }
+                await this.observar(pagina);
+                return this.executarScript<ReturnType<typeof extrairResultadosImagens>>(pagina,
+                    `(${extrairResultadosImagens.toString()})()`);
+            });
+            if (!imagens.length) throw new Error('A pesquisa não retornou fotos verificáveis. Não invente URLs de imagens.');
+            return JSON.stringify({ consulta, mecanismo: 'bing.com', imagens });
+        } finally {
+            this.temporarias.delete(pagina);
+            if (!pagina.janela.isDestroyed()) pagina.janela.destroy();
+        }
     }
 
     async ler(url: string, sinal: AbortSignal, _conversaId?: string): Promise<string> {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { baixarGguf, DownloadsModelos } from '../electron/services/downloadModelos';
-import { catalogoModelos, encontrarModeloLocal, type ModeloCatalogo } from '../shared/catalogo';
+import { catalogoVisivel, catalogoModelos, encontrarModeloLocal, type ModeloCatalogo } from '../shared/catalogo';
 import { esquemaDados, type DownloadModelo } from '../shared/contratos';
 import { Persistencia } from '../electron/services/persistencia';
 
@@ -203,4 +203,15 @@ describe('Download gerenciado de modelos', () => {
         expect(encontrarModeloLocal(item, [modelo])).toEqual(modelo);
         expect(encontrarModeloLocal(item, [{ ...modelo, tamanho: 1 }])).toBeUndefined();
     });
+});
+
+test('seletor mantém edições anteriores instaladas ou favoritas e usa revisões fixas', () => {
+    const visiveis = catalogoVisivel([], []);
+    expect(visiveis).toHaveLength(8);
+    expect(visiveis.some(item => item.id === 'gemma-4-e4b-q4' && item.projetorVisual)).toBe(true);
+    for (const item of visiveis) expect(item.revisao).toMatch(/^[a-f0-9]{40}$/);
+    const antigo = catalogoModelos.find(item => item.id === 'ajax-9b-q8')!;
+    expect(visiveis).not.toContain(antigo);
+    expect(catalogoVisivel([], [antigo.id])).toContain(antigo);
+    expect(catalogoVisivel([{id: 'instalado', caminho: antigo.arquivo, nome: antigo.nome, tamanho: antigo.tamanho}], [])).toContain(antigo);
 });

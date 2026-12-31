@@ -5,6 +5,25 @@ type EstadoPagina = {
 };
 type JanelaPagina = Window & { seleneObservacao?: EstadoPagina };
 
+/** Extrai fotos e páginas de origem dos resultados públicos da busca de imagens. */
+export function extrairResultadosImagens() {
+    const imagens: { url: string; descricao: string; fonte: string }[] = [];
+    for (const elemento of document.querySelectorAll('a.iusc[m]')) {
+        if (imagens.length >= 12) break;
+        try {
+            const dados = JSON.parse(elemento.getAttribute('m') ?? '{}');
+            const imagem = new URL(dados.murl);
+            const fonte = new URL(dados.purl);
+            if (imagem.protocol !== 'https:' || fonte.protocol !== 'https:' || imagem.username ||
+                imagem.password || fonte.username || fonte.password || imagem.href.length > 2000 ||
+                imagens.some((item) => item.url === imagem.href)) continue;
+            imagens.push({ url: imagem.href, descricao: String(dados.t ?? elemento.textContent ?? '').slice(0, 200),
+                fonte: fonte.href.slice(0, 2000) });
+        } catch {}
+    }
+    return imagens;
+}
+
 /** Extrai evidências limitadas e guarda referências no mundo isolado da página. */
 export function observarPagina(entrada: { observacao: string; inicioReferencias: number }) {
     const janela = window as JanelaPagina;
@@ -41,12 +60,33 @@ export function observarPagina(entrada: { observacao: string; inicioReferencias:
     }
     janela.seleneObservacao = { observacao: entrada.observacao, url: location.href, elementos };
     const texto = (document.querySelector<HTMLElement>('main,article') ?? document.body)?.innerText ?? '';
+    const imagens: { url: string; descricao: string }[] = [];
+    const candidatas = [
+        ...Array.from(document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"],meta[name="twitter:image"]'),
+            (meta) => ({ url: meta.content, descricao: document.title })),
+        ...Array.from(document.querySelectorAll<HTMLImageElement>('img'), (imagem) => ({
+            url: imagem.currentSrc || imagem.src,
+            descricao: imagem.alt,
+            largura: imagem.naturalWidth || imagem.width,
+            altura: imagem.naturalHeight || imagem.height,
+        })).filter((imagem) => imagem.largura >= 160 && imagem.altura >= 100),
+    ];
+    for (const candidata of candidatas) {
+        if (imagens.length >= 6) break;
+        try {
+            const url = new URL(candidata.url, location.href);
+            if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 2000 ||
+                imagens.some((imagem) => imagem.url === url.href)) continue;
+            imagens.push({ url: url.href, descricao: candidata.descricao.slice(0, 200) });
+        } catch {}
+    }
     return {
         url: location.href,
         titulo: document.title,
         texto: texto.slice(0, 16000),
         parcial: texto.length > 16000,
         referencias,
+        imagens,
         quadros: document.querySelectorAll('iframe').length,
         proximaReferencia: entrada.inicioReferencias + referencias.length,
     };

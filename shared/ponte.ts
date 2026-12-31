@@ -9,9 +9,7 @@ interface Transporte {
 /** Mantém os mesmos contratos no desktop e no navegador. */
 export function criarPonte(transporte: Transporte): PonteSelene {
     return {
-        cadastrarChatGptWeb: () => transporte.invocar('cadastrarChatGptWeb'),
-        abrirChatGptWeb: (id) => transporte.invocar('abrirChatGptWeb', id),
-        confirmarRevisaoChatGpt: (id) => transporte.invocar('confirmarRevisaoChatGpt', id),
+        abrirUrlExterna: (url) => transporte.invocar('abrirUrlExterna', url),
         isolarConversa: (id) => transporte.invocar('isolarConversa', id),
         prepararRestauracao: (id, mensagemId) => transporte.invocar('prepararRestauracao', id, mensagemId),
         restaurarTurno: (id, mensagemId, token) => transporte.invocar('restaurarTurno', id, mensagemId, token),
@@ -58,15 +56,6 @@ export function criarPonte(transporte: Transporte): PonteSelene {
         instalarMotor: (backend) => transporte.invocar('instalar', backend),
         carregarModelo: (id) => transporte.invocar('carregar', id),
         pararMotor: () => transporte.invocar('pararMotor'),
-        configurarOpenRouter: (chave) => transporte.invocar('configurarOpenRouter', chave),
-        verificarAssinaturas: () => transporte.invocar('verificarAssinaturas'),
-        modelosAssinatura: () => transporte.invocar('modelosAssinatura'),
-        limitesAssinaturas: () => transporte.invocar('limitesAssinaturas'),
-        adicionarModeloAssinatura: (entrada) => transporte.invocar('adicionarModeloAssinatura', entrada),
-        catalogoOpenRouter: (atualizar = false, ordenacao = 'most-popular') =>
-            transporte.invocar('catalogoOpenRouter', atualizar, ordenacao),
-        saldoOpenRouter: () => transporte.invocar('saldoOpenRouter'),
-        cadastrarModeloOpenRouter: (id) => transporte.invocar('cadastrarModeloOpenRouter', id),
         configurar: (configuracao) => transporte.invocar('configurar', configuracao),
         enviar: (id, texto, imagens = []) => transporte.invocar('enviar', id, texto, imagens),
         acompanharCode: (...entrada) => transporte.invocar('acompanharCode', ...entrada),

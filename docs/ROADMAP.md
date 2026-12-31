@@ -26,7 +26,7 @@ define prioridades de produto; sua presença não significa que uma etapa esteja
 ### 2. Ajudar cada pessoa a escolher e usar modelos
 
 * Ampliar diagnóstico de hardware e compatibilidade para orientar a escolha de modelos.
-* Evoluir o catálogo e os provedores mantendo revisões, tamanhos e integridade verificáveis.
+* Evoluir o catálogo local mantendo revisões, tamanhos e integridade verificáveis.
 * Melhorar a configuração do motor e a explicação das opções com impacto no desempenho.
 
 ### 3. Melhorar pesquisa e contexto de trabalho

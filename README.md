@@ -2,7 +2,7 @@
     <img src="public/icon.png" alt="Logo da Selene" width="120" />
     <h1>Selene</h1>
     <p><strong>Sua inteligência artificial. No seu computador.</strong></p>
-    <p>Converse, explore ideias e trabalhe nos seus projetos com modelos locais ou provedores conectados.</p>
+    <p>Converse, explore ideias e trabalhe nos seus projetos com modelos locais.</p>
     <a href="https://github.com/levigarciia/Selene/releases/latest">
         <img src="https://img.shields.io/badge/Baixar_para_Windows-09090b?style=for-the-badge&amp;logo=windows&amp;logoColor=white" alt="Baixar para Windows" />
     </a>
@@ -68,8 +68,6 @@ Explore o catálogo, encontre um modelo que combine com seu computador e baixe p
 Você pode acompanhar o progresso, cancelar um download e salvar seus favoritos.
 Já tem um modelo? Importe seu arquivo GGUF.
 
-Você também pode conectar o **OpenRouter** com uma chave de API ou usar **ChatGPT** e **Claude**
-pelos CLIs oficiais autenticados. Os serviços remotos seguem os custos, limites e requisitos de cada provedor.
 
 <p align="center">
     <img src="src/assets/modelos/qwen.svg" alt="Qwen" width="42" height="42" />&nbsp;&nbsp;&nbsp;
@@ -85,11 +83,9 @@ Modelos menores são uma boa opção para começar; modelos maiores precisam de 
 
 ## Tudo no seu computador
 
-O histórico das conversas fica no seu dispositivo. Ao usar um modelo local, a inferência também acontece nele.
+O histórico das conversas fica no seu dispositivo. A inferência também acontece nele.
 Depois de baixar o modelo e preparar o motor, você pode conversar sem internet.
-A conexão é usada para baixar modelos, preparar o motor, receber atualizações e acessar recursos online.
-Provedores remotos, pesquisas na web e a extração automática opcional de memórias pelo OpenRouter
-enviam as informações necessárias aos serviços correspondentes.
+A conexão é usada para baixar modelos, preparar o motor, receber atualizações e acessar recursos online como buscas na web e GitHub.
 
 ## Comece em poucos passos
 

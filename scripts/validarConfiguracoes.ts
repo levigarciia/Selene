@@ -83,7 +83,7 @@ try {
     assert.equal(falha.ok, false);
     await pagina
         .getByRole('navigation', { name: 'Seções das configurações' })
-        .getByRole('button', { name: 'Provedores', exact: true })
+        .getByRole('button', { name: 'Motor local', exact: true })
         .click();
     await tela.getByText('Detalhes técnicos', { exact: true }).waitFor();
     assert.equal(await tela.locator('pre:visible').count(), 0);

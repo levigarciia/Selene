@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CaretRightIcon, PlusIcon } from '@phosphor-icons/react';
 import type { Estado, Modelo, PonteSelene } from '../../shared/contratos';
+import { IconeModelo } from './IconeModelo';
 import { formatarTamanho, catalogoModelos, encontrarModeloLocal } from '../../shared/catalogo';
 import { configuracaoParaModelo } from '../../shared/configuracaoMotor';
 import type { HardwareLocal } from '../../shared/compatibilidadeModelo';
@@ -25,7 +26,7 @@ export function ModelosConfiguracoes({
 }) {
     const [removendo, definirRemovendo] = useState<Modelo | null>(null);
     const ocupado = !!estado.conversaEmExecucao || ['instalando', 'carregando'].includes(estado.motor.fase);
-    const locais = estado.modelos.filter((modelo) => !modelo.openrouter && !modelo.assinatura && !modelo.chatgptWeb);
+    const locais = estado.modelos;
     return (
         <>
             <section id="config-modelos" tabIndex={-1} className="flex flex-col gap-2.5 outline-none">
@@ -65,6 +66,7 @@ export function ModelosConfiguracoes({
                                         <div className="min-w-0 flex-1">
                                             <h3 className="flex items-center gap-2 truncate text-sm font-medium">
                                                 {carregado && <Ponto tom="ok" />}
+                                                <IconeModelo familia={item?.familia} nome={modelo.nome} />
                                                 <span className="truncate">{modelo.nome}</span>
                                             </h3>
                                             <p className="mt-1 text-xs text-discreto" title={estimativa.detalhe}>

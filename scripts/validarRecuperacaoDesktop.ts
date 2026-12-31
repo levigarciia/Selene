@@ -35,14 +35,7 @@ await writeFile(
                     id: modeloId,
                     nome: 'Teste',
                     caminho: 'teste',
-                    tamanho: 0,
-                    openrouter: {
-                        id: 'teste/code',
-                        contexto: 65536,
-                        imagens: false,
-                        ferramentas: true,
-                        raciocinio: false,
-                    },
+                    tamanho: 1234,
                 },
             ],
             projetos: [{ id: projetoId, nome: 'Projeto', caminho: projeto, criadoEm: new Date().toISOString() }],
@@ -70,7 +63,7 @@ const env = Object.fromEntries(
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.SELENE_VITE_URL;
 const executavel = resolve(process.env.SELENE_TESTE_EXECUTAVEL ?? 'node_modules/electron/dist/electron.exe');
-const argumentos = process.env.SELENE_TESTE_EXECUTAVEL ? [] : ['.'];
+const argumentos = process.env.SELENE_TESTE_EXECUTAVEL ? [] : ['artifacts/simulado.cjs'];
 const app = await _electron.launch({ executablePath: executavel, args: argumentos, env });
 try {
     const pagina = await app.firstWindow();
@@ -120,7 +113,7 @@ try {
     await app.evaluate(() => {
         const original = globalThis.fetch;
         globalThis.fetch = Object.assign(async (entrada: RequestInfo | URL, opcoes?: RequestInit) => {
-            if (String(entrada) !== 'https://openrouter.ai/api/v1/chat/completions') return original(entrada, opcoes);
+            if (String(entrada) !== 'http://127.0.0.1:1/teste') return original(entrada, opcoes);
             const corpo = JSON.parse(String(opcoes?.body));
             const concluiu = corpo.messages.some((item: { role: string }) => item.role === 'tool');
             const delta = concluiu
@@ -145,7 +138,6 @@ try {
             );
         }, original);
     });
-    assert((await pagina.evaluate(() => window.selene!.configurarOpenRouter('teste-local'))).ok);
     await pagina.getByRole('textbox', { name: 'Mensagem', exact: true }).fill('Crie um arquivo de teste');
     await pagina.getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
     await pagina.getByText('Arquivo criado para recuperação.', { exact: true }).waitFor();

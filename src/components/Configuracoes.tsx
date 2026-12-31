@@ -7,7 +7,6 @@ import {
     type Resultado,
 } from '../../shared/contratos';
 import type { HardwareLocal } from '../../shared/compatibilidadeModelo';
-import { ProvedoresConfiguracoes } from './ProvedoresConfiguracoes';
 import { CamposGeracao } from './CamposGeracao';
 import { ConfiguracaoMotor } from './ConfiguracaoMotor';
 import { ModelosConfiguracoes } from './ModelosConfiguracoes';
@@ -21,7 +20,7 @@ export type Executar = <T>(operacao: () => Promise<Resultado<T>>) => Promise<T |
 
 /** Conteúdo das configurações; a navegação fica na sidebar própria. Alterações válidas são salvas sozinhas. */
 export function Configuracoes({
-    estado: estadoExterno,
+    estado,
     ponte,
     executar,
     secao,
@@ -35,9 +34,8 @@ export function Configuracoes({
     alvo: string | null;
     concluirAlvo: () => void;
 }) {
-    const [estado, definirEstadoTela] = useState(estadoExterno);
-    const [configuracao, definirConfiguracao] = useState<Configuracao>(estadoExterno.configuracao);
-    const ultimaSalva = useRef(estadoExterno.configuracao);
+    const [configuracao, definirConfiguracao] = useState<Configuracao>(estado.configuracao);
+    const ultimaSalva = useRef(estado.configuracao);
     const rolagem = useRef<HTMLElement>(null);
     const [hardware, definirHardware] = useState<HardwareLocal>();
     const [consultando, definirConsultando] = useState(false);
@@ -50,11 +48,10 @@ export function Configuracoes({
     useEffect(() => {
         const anteriorSalva = ultimaSalva.current;
         definirConfiguracao((anterior) =>
-            JSON.stringify(anterior) === JSON.stringify(anteriorSalva) ? estadoExterno.configuracao : anterior,
+            JSON.stringify(anterior) === JSON.stringify(anteriorSalva) ? estado.configuracao : anterior,
         );
-        ultimaSalva.current = estadoExterno.configuracao;
-        definirEstadoTela((anterior) => ({ ...estadoExterno, modelos: anterior.modelos }));
-    }, [estadoExterno]);
+        ultimaSalva.current = estado.configuracao;
+    }, [estado]);
     async function consultarHardware() {
         if (!ponte) return;
         definirConsultando(true);
@@ -100,9 +97,9 @@ export function Configuracoes({
                 className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]"
             >
                 <div
-                    className={`mx-auto flex w-full ${secao === 'provedores' ? 'max-w-[60rem]' : 'max-w-[42rem]'} flex-col gap-8 px-6 pt-8 pb-16 max-sm:px-3`}
+                    className={`mx-auto flex w-full ${secao === 'motor' ? 'max-w-[60rem]' : 'max-w-[42rem]'} flex-col gap-8 px-6 pt-8 pb-16 max-sm:px-3`}
                 >
-                    {secao === 'provedores' && alterado && (
+                    {secao === 'motor' && alterado && (
                         <p role="status" className="-mb-4 px-4 text-right text-xs text-discreto">
                             {!valido ? 'Valor inválido, não salvo' : salvando ? 'Salvando' : 'Alterações pendentes'}
                         </p>
@@ -136,64 +133,25 @@ export function Configuracoes({
                     {secao === 'modelos' && (
                         <ModelosConfiguracoes estado={estado} ponte={ponte} executar={executar} hardware={hardware} />
                     )}
-                    {secao === 'provedores' && (
-                        <ProvedoresConfiguracoes
-                            ponte={ponte}
-                            executar={executar}
-                            ocupado={ocupado}
-                            openrouterConfigurado={!!estado.openrouterConfigurado}
-                            modelos={estado.modelos}
-                            adicionarModelo={async (entrada) => {
-                                if (!ponte) return false;
-                                const cadastrado = await executar(async () => {
-                                    const resultado = await ponte.adicionarModeloAssinatura(entrada);
-                                    if (resultado.ok && resultado.valor) {
-                                        definirEstadoTela((anterior) => ({
-                                            ...anterior,
-                                            modelos: anterior.modelos.some((modelo) => modelo.id === resultado.valor.id)
-                                                ? anterior.modelos
-                                                : [...anterior.modelos, resultado.valor],
-                                        }));
-                                    }
-                                    return resultado;
-                                });
-                                return !!cadastrado;
-                            }}
-                            alvo={alvo}
-                            removerModelo={async (id) => {
-                                if (!ponte) return;
-                                const removido = await executar(() => ponte.removerModelo(id));
-                                if (removido !== undefined)
-                                    definirEstadoTela((anterior) => ({
-                                        ...anterior,
-                                        modelos: anterior.modelos.filter((modelo) => modelo.id !== id),
-                                    }));
-                            }}
-                            respostas={<CamposGeracao {...campos} />}
-                            motor={
-                                <ConfiguracaoMotor
-                                    {...campos}
-                                    estado={estado}
-                                    ponte={ponte}
-                                    executar={executar}
-                                    hardware={hardware}
-                                    consultando={consultando}
-                                    erroHardware={erroHardware}
-                                    consultar={consultarHardware}
-                                />
-                            }
-                        />
+                    {secao === 'motor' && (
+                        <>
+                            <ConfiguracaoMotor
+                                {...campos}
+                                estado={estado}
+                                ponte={ponte}
+                                executar={executar}
+                                hardware={hardware}
+                                consultando={consultando}
+                                erroHardware={erroHardware}
+                                consultar={consultarHardware}
+                            />
+                            <CamposGeracao {...campos} />
+                        </>
                     )}
                     {secao === 'memoria' && (
-                        <ConfiguracaoMemoria
-                            {...campos}
-                            memorias={estado.memorias}
-                            openrouterConfigurado={!!estado.openrouterConfigurado}
-                            ponte={ponte}
-                            executar={executar}
-                        />
+                        <ConfiguracaoMemoria {...campos} memorias={estado.memorias} ponte={ponte} executar={executar} />
                     )}
-                    {secao === 'web' &&<ConfiguracaoAcessoWeb ponte={ponte} executar={executar} />}
+                    {secao === 'web' && <ConfiguracaoAcessoWeb ponte={ponte} executar={executar} />}
                 </div>
             </section>
         </div>

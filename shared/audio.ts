@@ -6,8 +6,7 @@ export const taxaAudio = 16000;
 
 /** Habilita anexos de áudio somente quando o modelo informa suporte de entrada. */
 export function modeloAceitaAudio(modelo?: Modelo): boolean {
-    if (!modelo || modelo.assinatura) return false;
-    if (modelo.openrouter) return modelo.openrouter.audio === true;
+    if (!modelo) return false;
     return exigeRuntimeLfm3(modelo);
 }
 
@@ -15,7 +14,7 @@ export const limiteTrechoFala = 320;
 
 /** Indica quando o motor local consegue devolver as respostas também em voz. */
 export function modeloFalaRespostas(modelo?: Modelo): boolean {
-    return !!modelo && !modelo.assinatura && !modelo.openrouter && exigeRuntimeLfm3(modelo);
+    return !!modelo && exigeRuntimeLfm3(modelo);
 }
 
 /** Remove marcações e blocos de código que não fazem sentido quando lidos em voz alta. */

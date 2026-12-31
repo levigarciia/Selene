@@ -36,7 +36,7 @@ Este fluxo não publica a Selene na internet nem inclui instalação PWA.
 Execute `bun run build` para preparar a interface servida pelo processo Electron.
 Mesmo em desenvolvimento, o acesso remoto usa `dist`, com a API no mesmo endereço da página.
 Execute `bun run test:acesso-web` para validar Electron e Chrome com tela móvel e dados isolados.
-O teste usa o Chromium do Playwright, uma resposta OpenRouter simulada e uma escrita real em pasta de teste.
+O teste usa o Chromium do Playwright, uma resposta local simulada e uma escrita real em pasta de teste.
 Prepare o navegador com `bun x playwright install chromium`. A aceitação do certificado fica restrita
 ao contexto isolado do navegador de validação.
 

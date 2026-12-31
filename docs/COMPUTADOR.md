@@ -46,7 +46,7 @@ Campos editáveis incluem `valor` quando a acessibilidade oferece leitura, limit
 O retorno da ferramenta confirma execução da entrada. O modelo precisa conferir o campo e o histórico para confirmar envio.
 O controlador não recebe scripts ou comandos arbitrários do modelo.
 
-Modelos com projetor visual local ou suporte a imagens no OpenRouter recebem a captura após cada ação.
+Modelos com projetor visual local recebem a captura após cada ação.
 Modelos sem visão usam apenas a árvore de acessibilidade. Interfaces sem controles acessíveis continuam
 limitadas; não se inventam coordenadas ou resultados. Campos reconhecidos como senha são excluídos e bloqueados.
 

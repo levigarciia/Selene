@@ -100,7 +100,6 @@ test('conversa nova não herda tokens antigos enquanto aguarda a resposta', () =
                         texto: '',
                         estado: 'gerando',
                         criadoEm: agora.toISOString(),
-                        provedor: 'openrouter',
                     },
                 ],
             },
@@ -109,7 +108,7 @@ test('conversa nova não herda tokens antigos enquanto aguarda a resposta', () =
     const registros = reunirRegistrosUso(dados);
     expect(montarPainelEstatisticas(registros, 'total', agora).tokensEntrada).toBe(999000);
     const destaConversa = registros.filter((item) => item.conversaId === dados.conversas[0].id);
-    expect(destaConversa[0].tokensEntrada).toBeUndefined();
+    expect(destaConversa).toHaveLength(0);
     expect(montarPainelEstatisticas(destaConversa, 'total', agora).tokensEntrada).toBe(0);
     dados.conversas[0].mensagens[0].desempenho = {
         tokensEntrada: 50,
@@ -173,7 +172,6 @@ test('trocar modelo não transfere consumo legado nem altera o modelo registrado
                         estado: 'concluida',
                         criadoEm: agora.toISOString(),
                         modeloUsoId: google,
-                        provedor: 'openrouter',
                         desempenho: { ...registro(agora), tokensEntrada: 50 },
                     },
                 ],

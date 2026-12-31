@@ -5,8 +5,6 @@ import {
     esquemaEsquecer,
     esquemaLembrar,
     esquemaMemoria,
-    instrucaoExtracaoMemoria,
-    interpretarExtracao,
     limiteFixadasAutomaticas,
     selecionarMemorias,
     type Memoria,
@@ -16,20 +14,15 @@ import type { FerramentaPreparada } from './ferramentas';
 type Dependencias = {
     dados: () => Dados;
     salvar: () => Promise<void>;
-    /** Envia uma solicitação sem streaming ao modelo de extração e devolve o texto da resposta. */
-    completarExtracao?: (mensagens: { role: string; content: string }[], sinal: AbortSignal) => Promise<string>;
 };
 
-const mensagensPorExtracao = 4;
-const janelaExtracao = 6;
 const maximoMemorias = 2000;
 
 /**
  * Guarda o que a Selene aprende sobre o usuário. O modelo principal registra fatos com as ferramentas `lembrar`
- * e `esquecer`; quando o OpenRouter está configurado, uma extração gratuita em segundo plano complementa o registro.
+ * e `esquecer`.
  */
 export class Memorias {
-    private extraindo = false;
 
     constructor(private readonly dependencias: Dependencias) {}
 
@@ -90,43 +83,6 @@ export class Memorias {
         } catch (erro) {
             dados.memorias = anteriores;
             throw erro;
-        }
-    }
-
-    /**
-     * Extrai fatos das mensagens recentes a cada poucos turnos. Roda em segundo plano, nunca bloqueia a conversa
-     * e ignora falhas, pois a memória é complementar à resposta.
-     */
-    async extrair(conversa: Conversa): Promise<void> {
-        const completar = this.dependencias.completarExtracao;
-        const configuracao = this.dependencias.dados().configuracao;
-        if (conversa.modo !== 'chat' || !completar || this.extraindo) return;
-        if (!configuracao.memoria || !configuracao.extracaoMemoria) return;
-        const enviadas = conversa.mensagens.filter((mensagem) => mensagem.papel === 'user').length;
-        if (enviadas === 0 || enviadas % mensagensPorExtracao !== 0) return;
-        const transcricao = conversa.mensagens
-            .filter((mensagem) => mensagem.estado === 'concluida' && mensagem.texto.trim())
-            .slice(-janelaExtracao)
-            .map((mensagem) => `${mensagem.papel === 'user' ? 'usuário' : 'assistente'}: ${mensagem.texto}`)
-            .join('\n\n');
-        if (!transcricao) return;
-        this.extraindo = true;
-        try {
-            const resposta = await completar(
-                [
-                    { role: 'system', content: instrucaoExtracaoMemoria },
-                    {
-                        role: 'user',
-                        content: `Transcrição para analisar:\n\n${transcricao}\n\nRetorne o array JSON agora.`,
-                    },
-                ],
-                AbortSignal.timeout(60000),
-            );
-            await this.registrar(interpretarExtracao(resposta).slice(0, 2), 'extracao', conversa.id);
-        } catch {
-            return;
-        } finally {
-            this.extraindo = false;
         }
     }
 

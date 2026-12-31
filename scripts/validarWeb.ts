@@ -8,7 +8,8 @@ import type { Navegador } from '../electron/services/navegador';
 const servidor = createServer((pedido, resposta) => {
     if (pedido.url === '/lenta') return;
     resposta.setHeader('Content-Type', 'text/html; charset=utf-8');
-    resposta.end(`<html><title>Teste de navegador</title><main>
+    resposta.end(`<html><title>Teste de navegador</title>
+        <meta property="og:image" content="https://example.org/capa.jpg"><main>
         <h1>Fonte de teste</h1><label>Nome <input aria-label="Nome"></label>
         <button onclick="if(event.isTrusted) document.getElementById('resultado').textContent='Enviado: '+document.querySelector('input').value">
         Enviar</button><p id="resultado"></p><a href="/outra">Outra página</a>
@@ -35,6 +36,7 @@ const executar = (id: string, comando: ComandoNavegador) =>
 try {
     const primeira = JSON.parse(await executar('primeira', { acao: 'abrir', url: `${url}?primeira` }));
     assert(primeira.texto.includes('Fonte de teste'));
+    assert.deepEqual(primeira.imagens, [{ url: 'https://example.org/capa.jpg', descricao: 'Teste de navegador' }]);
     const ref = (estado: typeof primeira, nome: string) =>
         estado.referencias.find((item: string) => item.includes(nome)).split(':')[0];
     const preenchida = JSON.parse(

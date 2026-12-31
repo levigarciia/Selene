@@ -64,7 +64,7 @@ describe('Pesquisa e navegador', () => {
     });
     test('Chat oferece somente pesquisa e não admite ferramentas de computador', async () => {
         const nomes = obterFerramentas('chat', true).map((item) => item.function.name);
-        expect(nomes).toEqual(['pesquisar_web', 'ler_pagina_web']);
+        expect(nomes).toEqual(['pesquisar_imagens', 'pesquisar_web', 'ler_pagina_web']);
         expect(obterFerramentas('chat', false)).toEqual([]);
         expect(obterFerramentas('code', true).some((item) => item.function.name === 'controlar_navegador')).toBe(true);
         await expect(prepararFerramenta('executar_terminal', {}, conversa('chat'))).rejects.toThrow('modo Code');

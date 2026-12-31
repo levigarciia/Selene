@@ -1,6 +1,27 @@
 import { expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { prepararReferenciasInterfaces } from '../electron/services/contextoInterfaces';
+import { prepararHistoricoVisualQwen, prepararReferenciasInterfaces } from '../electron/services/contextoInterfaces';
+
+test('Qwen recebe dados das interfaces sem copiar a sintaxe antiga nem perder chamadas de ferramentas', () => {
+    const mensagens: MensagemModelo[] = [
+        { role: 'system', content: 'Instruções atuais.' },
+        { role: 'assistant', content: '```openui\nroot = Painel([valor])\nvalor = Indicador("Pedidos", "42")\n```' },
+        { role: 'assistant', content: '```openui\nroot = Stack([Card([CardHeader("Vendas"), ' +
+            'TextContent("Receita: R$ 300")])])\n```', tool_calls: [] },
+        { role: 'tool', content: 'Fonte verificada.', tool_call_id: 'pesquisa' },
+        { role: 'user', content: 'me da mais exemplos' },
+    ];
+    const antes = structuredClone(mensagens);
+    const preparadas = prepararHistoricoVisualQwen(mensagens);
+    expect(preparadas[0]).toBe(mensagens[0]);
+    expect(preparadas[1].content).toContain('Pedidos: 42');
+    expect(preparadas[2].content).toContain('Receita: R$ 300');
+    expect(preparadas[1].content).not.toContain('root =');
+    expect(preparadas[2].content).not.toContain('root =');
+    expect(preparadas[3]).toBe(mensagens[3]);
+    expect(preparadas[4]).toBe(mensagens[4]);
+    expect(mensagens).toEqual(antes);
+});
 import type { MensagemModelo } from '../electron/services/contexto';
 import { Agente } from '../electron/services/agente';
 import { esquemaConfiguracao, esquemaConversa } from '../shared/contratos';

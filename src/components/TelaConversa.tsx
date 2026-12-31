@@ -19,7 +19,6 @@ import { MensagemConversa } from './MensagemConversa';
 import { MenuOpcoesEntrada } from './MenuOpcoesEntrada';
 import { niveisRaciocinio, nomesRaciocinio, resolverNivelRaciocinio } from '../../shared/raciocinio';
 import { CatalogoModelos } from './CatalogoModelos';
-import { ControleChatGpt } from './ControleChatGpt';
 import { useAnexos } from '../hooks/useAnexos';
 import { useGravacaoAudio } from '../hooks/useGravacaoAudio';
 import { modeloAceitaAudio, modeloFalaRespostas } from '../../shared/audio';
@@ -82,8 +81,7 @@ export function TelaConversa({
     const texto = editando?.texto ?? conversa?.rascunho ?? '';
     useEffect(() => definirEdicao(null), [ativa]);
     const modo = conversa?.modo ?? modoInicial;
-    const filhaEmExecucao = !!conversa && !!estado.subagentesEmExecucao?.includes(conversa.id);
-    const ocupado = !!estado.conversaEmExecucao || filhaEmExecucao || enviando || selecionandoProjeto;
+    const ocupado = !!estado.conversaEmExecucao || enviando || selecionandoProjeto;
     const codeEmExecucao = modo === 'code' && !!conversa && estado.conversaEmExecucao === conversa.id;
     const inicial = !conversa?.mensagens.length;
     const tela = useTransicaoPrimeiroEnvio(inicial, conversa?.id ?? null);
@@ -104,9 +102,9 @@ export function TelaConversa({
     const ultimoModeloId = lerUltimoModelo();
     const modeloId =
         conversa?.modeloId ??
-        estado.modelos.find((item) => item.id === ultimoModeloId && (!item.chatgptWeb || modo === 'chat'))?.id ??
+        estado.modelos.find((item) => item.id === ultimoModeloId)?.id ??
         estado.motor.modeloId ??
-        estado.modelos.find((item) => !item.chatgptWeb || modo === 'chat')?.id ??
+        estado.modelos[0]?.id ??
         '';
     const modelo = estado.modelos.find((item) => item.id === modeloId);
     const anexos = useAnexos(ativa, ponte, dados.definirErro, (quantidade) => {
@@ -115,7 +113,7 @@ export function TelaConversa({
         }
     }, modeloAceitaAudio(modelo));
     const gravacao = useGravacaoAudio(`${ativa}:${modeloId}:${visivel}`, anexos.anexar, dados.definirErro);
-    const niveis = modelo?.chatgptWeb ? [] : niveisRaciocinio(modelo);
+    const niveis = niveisRaciocinio(modelo);
     const nivel = resolverNivelRaciocinio(modelo, conversa?.nivelRaciocinio);
     const motorOcupado = ['carregando', 'instalando'].includes(estado.motor.fase);
     const ultimaResposta = conversa?.mensagens
@@ -337,9 +335,7 @@ export function TelaConversa({
                         </h1>
                         </div>
                         <div data-ui="detalhe-hero" className="flex h-10 items-center justify-center text-[13px]">
-                            {modo === 'chat' ? <p className="m-0 text-secundario">{modelo?.chatgptWeb
-                                ? 'Converse com sua conta do ChatGPT.' : modelo?.openrouter || modelo?.assinatura
-                                    ? 'Converse com o modelo selecionado.' : 'Tudo no seu computador.'}</p>
+                            {modo === 'chat' ? <p className="m-0 text-secundario">Inferência local no seu computador.</p>
                                 : seletorProjeto}
                         </div>
                         {estado.modelos.length === 0 && (
@@ -362,7 +358,7 @@ export function TelaConversa({
                         )}
                     </div>
                 ) : (
-                    <div data-ui="lista-mensagens" className="max-w-[730px] pt-[20px] pb-[40px] px-0 mx-auto my-0">
+                    <div data-ui="lista-mensagens" className="max-w-[730px] has-[[data-ui=openui]]:max-w-[1100px] pt-[20px] pb-[40px] px-0 mx-auto my-0">
                         {conversa.mensagens.map((mensagem, indice) => (
                             <MensagemConversa
                                 key={mensagem.id}
@@ -377,13 +373,13 @@ export function TelaConversa({
                                         : undefined
                                 }
                                 emExecucao={
-                                    (estado.conversaEmExecucao === conversa.id || filhaEmExecucao) &&
+                                    (estado.conversaEmExecucao === conversa.id) &&
                                     mensagem === ultimaResposta
                                 }
                                 modo={modo}
                                 ponte={ponte}
                                 executar={executar}
-                                reenviar={modo === 'chat' && !modelo?.chatgptWeb && ponte ? (mensagemId, texto) => {
+                                reenviar={modo === 'chat' && ponte ? (mensagemId, texto) => {
                                     definirEdicao({ conversaId: conversa.id, mensagemId, texto });
                                     campoMensagem.current?.focus();
                                 } : undefined}
@@ -394,7 +390,6 @@ export function TelaConversa({
                                 alternarFala={podeFalar ? fala.alternar : undefined}
                                 regerar={
                                     modo === 'chat' &&
-                                    !modelo?.chatgptWeb &&
                                     ponte &&
                                     conversa.mensagens.slice(0, indice).some((item) => item.papel === 'user')
                                         ? regerar
@@ -568,7 +563,6 @@ export function TelaConversa({
                         ].join(' ')}
                     >
                         <CatalogoModelos
-                            modo={modo}
                             estado={estado}
                             ponte={ponte}
                             executar={executar}
@@ -577,10 +571,6 @@ export function TelaConversa({
                             definirAberto={definirCatalogoAberto}
                             selecionar={(id) => alterarOpcoes({ modeloId: id })}
                         />
-                        {modelo?.chatgptWeb && <ControleChatGpt conversa={conversa}
-                            emExecucao={emExecucaoAqui}
-                            persistida={dados.estadoPersistido.conversas.some((item) => item.id === conversa?.id)}
-                            ponte={ponte} executar={executar} />}
                         {!!niveis.length && (
                             <MenuOpcoesEntrada
                                 key={`raciocinio-${ativa}-${modeloId}`}
@@ -681,9 +671,8 @@ export function TelaConversa({
                                 '[@media(width<=760px)]:[[data-ui~=sidebar]_[data-ui~=marca]_&]:hidden',
                             ].join(' ')}
                             aria-label="Anexar arquivos"
-                            title={modelo?.chatgptWeb ? 'Envie anexos pela janela do ChatGPT'
-                                : modeloAceitaAudio(modelo) ? 'Anexar imagens ou áudio' : 'Anexar imagens'}
-                            disabled={!!modelo?.chatgptWeb || !!editando || ocupado || anexos.importando || gravacao.ocupada ||
+                                title={modeloAceitaAudio(modelo) ? 'Anexar imagens ou áudio' : 'Anexar imagens'}
+                            disabled={!!editando || ocupado || anexos.importando || gravacao.ocupada ||
                                 anexos.imagens.length >= 4}
                             onClick={() => seletorImagens.current?.click()}
                         >
@@ -728,7 +717,7 @@ export function TelaConversa({
                                     <QueueIcon size={20} weight="bold" />
                                 )}
                             </button>
-                        ) : estado.conversaEmExecucao || filhaEmExecucao || enviando || motorOcupado ? (
+                        ) : estado.conversaEmExecucao || enviando || motorOcupado ? (
                             <button
                                 data-ui="botao-enviar botao-interromper"
                                 className={[

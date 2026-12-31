@@ -9,7 +9,6 @@ import { Checkpoints } from '../electron/services/checkpoints';
 import { executarProcesso } from '../electron/services/processos';
 import { isolarConversa } from '../electron/services/projetos';
 import { esquemaConversa } from '../shared/contratos';
-import { assinaturaCompletar, montarPromptAssinatura, obterImagensAssinatura } from '../electron/services/assinaturas';
 import { comBloqueioDados } from '../electron/services/bloqueioDados';
 
 const pastas: string[] = [];
@@ -91,30 +90,6 @@ test('vínculo físico externo é recusado e a prévia do terminal explicita seu
     expect(ferramenta.aprovacao).toBe(true);
     expect(ferramenta.previa).toContain('fora do projeto');
     expect(await readFile(join(pasta, 'fora.txt'), 'utf8')).toBe('preservado');
-});
-
-test('assinaturas preservam ferramentas e anexos e Codex Chat falha antes de iniciar o harness', async () => {
-    const imagem = 'data:image/png;base64,AAAA';
-    const corpo = {
-        messages: [
-            { role: 'user', content: [{ type: 'image_url', image_url: { url: imagem } }] },
-            { role: 'assistant', content: null, tool_calls: [{ id: 'f1', name: 'ler_arquivo' }] },
-            { role: 'tool', tool_call_id: 'f1', content: 'resultado' },
-        ],
-    };
-    expect(obterImagensAssinatura(corpo)).toEqual([imagem]);
-    expect(montarPromptAssinatura(corpo)).toContain('tool_calls');
-    expect(montarPromptAssinatura(corpo)).toContain('[tool f1]');
-    await expect(
-        assinaturaCompletar({ provedor: 'chatgpt', id: 'gpt-6.1' }, corpo, new AbortController().signal, {
-            modo: 'chat',
-        }),
-    ).rejects.toThrow('somente no Code');
-    expect(() =>
-        obterImagensAssinatura({
-            messages: [{ content: [{ type: 'image_url', image_url: { url: 'file:///segredo' } }] }],
-        }),
-    ).toThrow();
 });
 
 test('checkpoint restaura arquivos e binários, recusa mudanças posteriores e worktree preserva a origem', async () => {

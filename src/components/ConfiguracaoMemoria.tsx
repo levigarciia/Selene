@@ -10,7 +10,6 @@ export function ConfiguracaoMemoria({
     alterar,
     ocupado,
     memorias,
-    openrouterConfigurado,
     ponte,
     executar,
 }: {
@@ -18,7 +17,6 @@ export function ConfiguracaoMemoria({
     alterar: <K extends keyof Configuracao>(chave: K, valor: Configuracao[K]) => void;
     ocupado: boolean;
     memorias: Memoria[];
-    openrouterConfigurado: boolean;
     ponte?: PonteSelene;
     executar: Executar;
 }) {
@@ -38,23 +36,6 @@ export function ConfiguracaoMemoria({
                             marcado={configuracao.memoria}
                             desativado={ocupado}
                             alterar={(valor) => alterar('memoria', valor)}
-                        />
-                    }
-                />
-                <Linha
-                    id="config-extracao-memoria"
-                    titulo="Extração gratuita"
-                    descricao={
-                        openrouterConfigurado
-                            ? 'A cada 4 mensagens em modelos OpenRouter, o roteador gratuito revisa a conversa.'
-                            : 'Disponível ao configurar a chave do OpenRouter.'
-                    }
-                    controle={
-                        <Alternar
-                            rotulo="Extração gratuita"
-                            marcado={configuracao.extracaoMemoria}
-                            desativado={ocupado || !configuracao.memoria || !openrouterConfigurado}
-                            alterar={(valor) => alterar('extracaoMemoria', valor)}
                         />
                     }
                 />

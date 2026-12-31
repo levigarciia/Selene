@@ -6,56 +6,42 @@ import { removerModelosRemotosOrfaos } from '../electron/services/persistencia';
 const dadosBase = (modelos: unknown[], conversas: unknown[] = []) =>
     esquemaDados.parse({ versao: 1, configuracao: {}, modelos, conversas });
 
-test('remove entrada remota antiga sem vínculo OpenRouter e aponta conversas para o cadastro equivalente', () => {
-    const orfaoId = randomUUID();
-    const cadastroId = randomUUID();
-    const conversaId = randomUUID();
+test('migração preserva arquivos, favoritos locais e conversas sem reatribuir o modelo', () => {
+    const id = randomUUID();
+    const arquivo = { id: randomUUID(), nome: 'Local', caminho: '/modelo.gguf', tamanho: 123 };
     const dados = dadosBase(
-        [
-            { id: orfaoId, nome: 'Gemma (free)', caminho: 'google/gemma-4-26b-a4b-it:free', tamanho: 0 },
-            {
-                id: cadastroId,
-                nome: 'Gemma (free)',
-                caminho: 'google/gemma-4-26b-a4b-it:free',
-                tamanho: 0,
-                openrouter: { id: 'google/gemma-4-26b-a4b-it:free', contexto: 1000, imagens: false, ferramentas: true, raciocinio: false },
-            },
-        ],
-        [{ id: conversaId, titulo: 'Teste', modeloId: orfaoId, modo: 'chat', mensagens: [], criadaEm: new Date().toISOString(), atualizadoEm: new Date().toISOString() }],
+        [arquivo, { id, nome: 'Antigo', caminho: 'conta:modelo', tamanho: 0 }],
+        [{ id: randomUUID(), titulo: 'Teste', modeloId: id, modo: 'chat', atualizadoEm: new Date().toISOString() }],
     );
-
+    dados.favoritosCatalogo = ['openrouter:antigo', 'qwen3.5-4b-q4'];
     expect(removerModelosRemotosOrfaos(dados)).toBe(true);
-    expect(dados.modelos.map((modelo) => modelo.id)).toEqual([cadastroId]);
-    expect(dados.conversas[0]!.modeloId).toBe(cadastroId);
-});
-
-test('zera a conversa quando a entrada órfã não tem cadastro OpenRouter equivalente', () => {
-    const orfaoId = randomUUID();
-    const dados = dadosBase(
-        [{ id: orfaoId, nome: 'Modelo remoto', caminho: 'teste/remoto:free', tamanho: 0 }],
-        [{ id: randomUUID(), titulo: 'Teste', modeloId: orfaoId, modo: 'chat', mensagens: [], criadaEm: new Date().toISOString(), atualizadoEm: new Date().toISOString() }],
-    );
-
-    expect(removerModelosRemotosOrfaos(dados)).toBe(true);
-    expect(dados.modelos).toEqual([]);
-    expect(dados.conversas[0]!.modeloId).toBeNull();
-});
-
-test('preserva modelos locais, de catálogo, de assinatura e OpenRouter', () => {
-    const modelos = [
-        { id: randomUUID(), nome: 'Importado', caminho: 'C:/modelos/a.gguf', tamanho: 1024 },
-        { id: randomUUID(), nome: 'Catálogo', caminho: 'C:/modelos/b.gguf', tamanho: 0, catalogoId: 'qwen3.5-9b-q4' },
-        { id: randomUUID(), nome: 'Assinatura', caminho: 'chatgpt:x', tamanho: 0, assinatura: { provedor: 'chatgpt', id: 'gpt-5' } },
-        {
-            id: randomUUID(),
-            nome: 'OpenRouter',
-            caminho: 'openai/gpt-5',
-            tamanho: 0,
-            openrouter: { id: 'openai/gpt-5', contexto: 1000, imagens: false, ferramentas: true, raciocinio: false },
-        },
-    ];
-    const dados = dadosBase(modelos);
-
+    expect(dados.modelos).toEqual([arquivo]);
+    expect(dados.conversas[0].modeloId).toBeNull();
+    expect(dados.favoritosCatalogo).toEqual(['qwen3.5-4b-q4']);
     expect(removerModelosRemotosOrfaos(dados)).toBe(false);
-    expect(dados.modelos).toHaveLength(4);
+});
+
+test('mantém o texto antigo e exclui medições externas mesmo se o modelo tiver sido removido', () => {
+    const medida = { tokensGerados: 10, tempoGeracaoMs: 1000, tokensPorSegundo: 10 };
+    const mensagem = {
+        id: randomUUID(),
+        papel: 'assistant',
+        texto: 'Histórico',
+        criadoEm: new Date().toISOString(),
+        estado: 'concluida',
+        desempenho: medida,
+        custoUsd: 0.02,
+    };
+    const conversa = {
+        id: randomUUID(),
+        titulo: 'Teste',
+        modo: 'chat',
+        atualizadoEm: mensagem.criadoEm,
+        mensagens: [mensagem, { ...mensagem, id: randomUUID(), custoUsd: undefined }],
+    };
+    const dados = dadosBase([], [conversa]);
+    expect(removerModelosRemotosOrfaos(dados, { conversas: [conversa] })).toBe(true);
+    expect(dados.conversas[0].mensagens[0].texto).toBe('Histórico');
+    expect(dados.conversas[0].mensagens[0].desempenho).toBeUndefined();
+    expect(dados.conversas[0].mensagens[1].desempenho).toEqual(medida);
 });

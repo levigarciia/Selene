@@ -30,7 +30,7 @@ export async function validarNavegacao(pagina: Page, aplicativo: ElectronApplica
     await pagina.screenshot({ path: 'artifacts/selene-configuracoes-compacta.png' });
     await pagina.setViewportSize({ width: 1280, height: 840 });
     await pagina.waitForFunction(() => window.innerWidth === 1280);
-    await secoes.getByRole('button', { name: 'Provedores', exact: true }).click();
+    await secoes.getByRole('button', { name: 'Motor local', exact: true }).click();
     await pagina.getByRole('heading', { name: 'Motor', exact: true }).waitFor();
     await pagina.screenshot({ path: 'artifacts/selene-configuracoes-motor.png' });
     await pagina.getByLabel('Temperatura', { exact: true }).fill('0.6');

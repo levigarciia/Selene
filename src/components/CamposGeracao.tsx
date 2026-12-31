@@ -32,7 +32,7 @@ export function CamposGeracao({ configuracao, ocupado, alterar }: CamposConfigur
             <Linha
                 id="config-instrucao"
                 titulo="Instrução"
-                descricao="Vale para os modelos locais e do OpenRouter. ChatGPT e Claude usam as instruções do próprio CLI."
+                descricao="Instrução de sistema usada pelos modelos locais."
             >
                 <textarea
                     aria-label="Instrução geral"

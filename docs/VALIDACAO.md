@@ -7,9 +7,6 @@ atualização do Electron e das dependências transitivas. Os registros antigos 
 Passaram 292 testes, verificação TypeScript, compilação, validação desktop completa, acesso HTTPS e fila Code.
 O pacote Windows foi aberto com perfil separado e validou instância única, terminal nativo, isolamento em worktree
 e restauração pela interface. A versão portátil foi gerada localmente, sem publicação ou instalação.
-Codex real editou dois arquivos, executou testes e retomou a mesma sessão. Também passaram reconhecimento de imagem
-e cancelamento com encerramento do subprocesso. Claude real não foi validado porque o login local expirou.
-O Chat com inscrição Codex ficou bloqueado para preservar o limite de ferramentas.
 
 ## Ícones contextuais de ações
 
@@ -417,7 +414,6 @@ A compactação também recebe a referência temporal atual.
 ## Cache de entrada
 
 A Selene envia `cache_prompt: false` em todas as chamadas locais de chat, inclusive resumos e novas tentativas.
-As métricas continuam disponíveis para provedores remotos e registros anteriores.
 
 Medições novas registram `usage.prompt_tokens_details.cached_tokens`, com alternativa em `timings.cache_n`.
 A entrada total prioriza `usage.prompt_tokens`; na ausência dele, soma `timings.prompt_n` e `timings.cache_n`.
@@ -436,11 +432,6 @@ Tipos, 148 testes automatizados e build aprovados. A instalação de dependênci
 não modificou o cadastro de pacotes. Os testes que impediam as duas publicações anteriores foram corrigidos
 para preservar as instruções do sistema e aceitar o contexto temporal acrescentado pelo agente.
 
-OpenRouter foi validado no Electron com API simulada: chave criptografada, catálogo, ordenação oficial,
-ícones, capacidades, favoritos, busca, seleção, raciocínio, envio e custo informado. Também foram verificados
-o custo após excluir a conversa, a preservação da chave e dos favoritos no reinício e a remoção da credencial.
-Catálogo e ordenação foram consultados ao vivo. Nenhum envio pago com chave real foi feito nesta validação.
-
 Estatísticas, resumo de trabalho, seletor de modelos em Chat e Code, redimensionamento e ícones de ações
 passaram nos scripts Electron. O patch nativo foi validado com arquivos reais, aprovação, recusa,
 cancelamento, limites de pasta e rejeição de caminhos repetidos por diferenças de maiúsculas no Windows.
@@ -449,27 +440,3 @@ cancelamento, limites de pasta e rejeição de caminhos repetidos por diferença
 por `@electron/get`, `global-agent` e `roarr`. Não há versão corrigida publicada. O alerta foi preservado,
 sem excluir dependências da auditoria ou aplicar uma atualização incompatível nas ferramentas de distribuição.
 Referência: [aviso de segurança](https://github.com/advisories/GHSA-hp3w-g68c-fv3c).
-
-## ChatGPT pelo site em 16 de novembro de 2026
-
-O teste `scripts/validarChatGptWeb.ts` usa página simulada no Electron e cobre envio único, continuidade,
-cancelamento, preservação de rascunho, compositor textarea, revisão de envio incerto e persistência.
-Também verifica bloqueio no Code, ausência de preload e Node e isolamento de contexto na janela remota.
-O teste `scripts/validarLoginChatGpt.ts` abriu o site real sem conta conectada e reconheceu login e compositor.
-Após login e verificação manual, dois envios autenticados reais concluíram na mesma conversa.
-A resposta e a continuidade foram confirmadas na Selene, sem ações locais.
-O defeito dos seletores antigos foi reproduzido na conversa real e corrigido para a estrutura autenticada atual.
-O guia de uso e os limites estão em `CHATGPT.md`.
-O teste de retomada reinicia o Electron, carrega diretamente o link persistido e atrasa a exibição do histórico.
-Ele confirma que a conversa original recebeu somente a mensagem nova. O link também é preservado em envios incertos.
-
-## Esforço e anexos de assinatura em novembro de 2026
-
-Em 16 de novembro, 306 testes passaram e a compilação foi concluída. Os testes incluem capacidades anunciadas,
-níveis incompatíveis, múltiplas imagens, descoberta além de seis níveis e leitura de remotos com proprietário distinto,
-sem alterar a confiança do Git nem carregar includes. A descoberta na pasta DomeCode terminou sem avisos.
-
-O script scripts/validarEsforcoAnexosAssinatura.ts abriu uma instância isolada da Selene,
-validou seis opções de esforço do Codex e selecionou Baixo pela interface. Um envio real com seis imagens verdes
-recebeu a resposta Verde; os seis anexos foram persistidos. O catálogo do Claude foi consultado pelo SDK oficial,
-incluindo os esforços disponíveis. Essa consulta não substitui um envio real com Claude, não realizado nesta validação.

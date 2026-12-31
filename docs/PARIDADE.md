@@ -75,14 +75,7 @@ O primeiro marco implementado cobre parte de conversas, modelos locais e ferrame
   Fontes da referência: `src/builtin_mcp.py`, `src/browser_observation.py`, `src/browser_identity.py` e
   `src/agent_tools/web_tools.py`. A visualização inline segue `static/js/chat.js`,
   `static/js/chatRenderer.js` e `static/css/03-agent-chat.css`. A implementação da Selene é própria.
-* Provedores em Configurações, com quatro entradas: Selene (modelos locais), OpenRouter (chave de API),
-  ChatGPT e Claude. A tela verifica os CLIs oficiais e permite adicionar os modelos de inscrição ao seletor.
-  O envio de texto usa `codex exec` ou `claude -p`, com prompt pela entrada padrão e cancelamento propagado;
-  a Selene não lê nem guarda credenciais. Ferramentas do agente são desativadas nesses provedores; imagens não são aceitas.
-  O fluxo do ChatGPT usa sandbox de leitura e o do Claude usa os argumentos documentados de print/stream-json.
-  Validação automatizada: `tests/assinaturas.test.ts`; uma chamada real depende de CLI autenticado e cota disponível.
-  Decisão própria da Selene, solicitada pelo usuário, com base no modelo de integração por CLI do T3 Code
-  (`docs/user/providers-codex.md` e `docs/user/providers-claude.md`).
+* A inferência usa somente o motor local. O seletor preserva instalações e favoritos de edições anteriores.
 * Configurações em tela própria, separadas em Geral, Modelos e Motor, com catálogo integrado.
   A tela abre em Modelos, com biblioteca e catálogo na mesma área, opções inline e limites avançados recolhidos.
   Perfis tipados por GGUF guardam processamento, contexto e camadas na GPU, sem alterar preferências de geração.
@@ -123,7 +116,6 @@ O primeiro marco implementado cobre parte de conversas, modelos locais e ferrame
 * Memória persistente parcial, somente no modo Chat; o Code recebe apenas suas instruções. O modelo principal registra fatos com as ferramentas `lembrar` e `esquecer`, sem
   uma segunda chamada. Cada envio recebe as memórias fixadas e as 5 mais relevantes por BM25, marcadas como dado.
   Duplicatas são descartadas por sobreposição de palavras e os primeiros fatos de identidade são fixados.
-  Em conversas OpenRouter, uma extração com `openrouter/free` revisa as últimas mensagens a cada 4 envios.
   A área Memória permite desligar, fixar e apagar. Pendentes: busca vetorial, curadoria periódica e skills.
   Fontes da paridade: `services/memory/memory_extractor.py`, `_hybrid_retrieve` em `src/chat_processor.py`
   e `manage_memory` em `src/tool_schemas.py`.
@@ -150,13 +142,8 @@ atual da Selene. Esses itens não acrescentam novas metas à paridade com o Odys
 
 ### Modelos e agentes
 
-* Provedores: configuração de endpoints, descoberta, teste e seleção de modelos locais e APIs externas.
-  A referência integra llama.cpp, Ollama, vLLM e APIs como OpenAI, OpenRouter e Anthropic.
+* Descoberta, teste e seleção de modelos locais.
   Fontes: `routes/model_routes.py`, `src/model_discovery.py`, `src/llm_core.py` e `src/endpoint_resolver.py`.
-* Assinaturas: conexão GitHub Copilot por autorização de dispositivo; várias contas ChatGPT Subscription,
-  rótulos, descoberta de modelos, reconexão, remoção e acompanhamento de uso por conta.
-  Fontes: `routes/copilot_routes.py`, `routes/chatgpt_subscription_routes.py`, `routes/device_flow.py`,
-  `src/copilot.py` e `src/chatgpt_subscription.py`.
 * Cookbook: detecção de hardware, avaliação de compatibilidade, catálogo, download, gerenciamento de modelos,
   dependências, monitoramento de GPU e execução de servidores locais ou remotos por SSH.
   Os motores presentes incluem llama.cpp, vLLM, Ollama e SGLang.
@@ -278,9 +265,6 @@ atual da Selene. Esses itens não acrescentam novas metas à paridade com o Odys
 * Companion: descoberta autenticada de capacidades do servidor, listagem dos modelos do usuário e pareamento
   de um cliente por token de uso único. A ponte não contém outro motor de inferência.
   Fontes: `companion/routes.py`, `companion/pairing.py` e `companion/README.md`.
-* Integrações Codex e Claude: pacotes de plugin e API com escopos para tarefas, email, memória, calendário,
-  documentos e Cookbook, incluindo consulta e controle de servidores de modelos.
-  Fontes: `routes/codex_routes.py`, `integrations/codex` e `integrations/claude`.
 
 ## Prioridades para os próximos marcos
 
@@ -302,7 +286,7 @@ Essa referência de experiência não amplia o catálogo de paridade com o Odyss
    O reenvio e a regeneração preservam os anexos, substituem as mensagens seguintes e invalidam o resumo anterior.
    O pedido aparece no histórico antes da carga automática do modelo, com indicação de atividade durante a espera.
    Variantes, ramificações, grupos e demais funções seguem os escopos descritos acima.
-3. Modelos: compatibilidade com hardware, diagnóstico de GPU, catálogo ampliado, provedores e assinaturas.
+3. Modelos locais, compatibilidade com hardware e diagnóstico de GPU.
 4. Pesquisa, biblioteca, documentos, memória, skills e MCP, seguindo as fontes do catálogo.
 5. Organização pessoal, mídia, operação, integrações externas e acesso por navegador ou Companion.
 
@@ -345,21 +329,9 @@ histórico repetir o mesmo conteúdo e vale para todos os provedores. Referênci
 github.com/aicodeking/pandacode. Implementação: `shared/economiaTokens.ts` e `src/components/EconomiaTokens.tsx`.
 
 Alterações por turno: respostas Code mostram os arquivos escritos pelas ferramentas, com linhas adicionadas e
-removidas e o diff unificado ou lado a lado (`@pierre/diffs`). A captura usa somente as ferramentas: as da Selene
-informam o conteúdo antes e depois; no Claude, ganchos `PreToolUse` e `PostToolUse` fotografam os arquivos; no
-Codex, os itens `fileChange`. O Git não é consultado. Comandos de terminal marcam o card como parcial. Os patches
+removidas e o diff unificado ou lado a lado. As ferramentas registram o conteúdo antes e depois. Os patches
 ficam em `alteracoes` nos dados do aplicativo, fora do histórico, com os limites do PandaCode (256 KiB por
 arquivo e 2 MiB por turno), e são removidos com a conversa. Referência: `docs/turn-changes.md` do PandaCode.
-
-Subagentes: conversas Code de inscrição (Claude ou ChatGPT) recebem o servidor MCP `selene`, em loopback, com
-token por execução revogado ao fim da resposta e recusa de pedidos com `Origin`. As ferramentas
-`capacidades_orquestrador`, `delegar_tarefa`, `status_tarefa` e `cancelar_tarefa` seguem o T3 Code: cada tarefa
-cria uma conversa filha que recebe somente o texto da tarefa, modo async (padrão) ou wait com prazo que não cancela
-o filho, `clientRequestId` idempotente, papel opcional e acesso que só pode ficar mais restrito. A conclusão
-assíncrona chega à conversa pai como direção, se ela estiver ativa, ou como envio da fila. Filhos podem delegar até
-três níveis. Interromper a tarefa interrompe os subagentes. Modelos locais e OpenRouter não recebem as ferramentas.
-O registro das tarefas fica em memória; após reiniciar, `status_tarefa` reconstrói o estado pela conversa filha.
-Referência: `docs/orchestration-v2/orchestrator-mcp-server.md` do T3 Code local.
 
 Projetos têm cadastro independente das conversas. A Selene abre pastas existentes, cria projetos por nome
 em `projects` com Git, README e ícone inicial, e clona repositórios por URL HTTPS. A sidebar lista conversas
@@ -465,38 +437,7 @@ caminhos absolutos para outras pastas do computador. Cancelar interrompe a gera�
 da tarefa. Sem o acesso completo, leituras e escritas ficam na pasta real do projeto, incluindo links simbólicos.
 O estado de conclusão só pode ser apresentado depois de persistir o resultado.
 
-Solicitações OpenRouter repetem até duas vezes falhas temporárias anteriores à resposta,
-respeitando `Retry-After` com espera máxima de 30 segundos por tentativa e cancelamento.
-Cotas diárias, chave inválida e créditos insuficientes recebem mensagens específicas sem novas tentativas.
-Erros recebidos durante o fluxo também são interpretados, sem repetir uma resposta parcial.
-Correção solicitada pelo usuário, sem ampliar a paridade com o Odysseus.
-
-A Selene também oferece OpenRouter como decisão explícita do usuário, sem ampliar a paridade
-com o Odysseus. A chave de API é salva criptografada pelo Windows, fora do histórico, e nunca
-é devolvida no estado da interface. Configurações, Geral permite salvar, substituir ou remover
-a chave. O seletor consulta o catálogo oficial de modelos de texto, com busca por nome ou
-identificador, ícones de provedores, capacidades, favoritos e indicação do modelo selecionado.
-Raciocínio, ferramentas e imagens aparecem com os mesmos indicadores do catálogo local.
-Os ícones adicionais são do LobeHub Icons, versão 1.95.1, com licença em `docs/licenses/LobeHub.txt`.
-
-A ordenação vem da própria API: mais populares, mais recentes, destaques da semana, menor
-ou maior preço, maior contexto, mais rápidos e menor latência. Preços do catálogo aparecem
-por milhão de tokens em dólares. As capacidades descrevem o modelo, sem substituir a ordenação.
-
-Solicitações remotas preservam Chat, Code, aprovações, cancelamento, anexos compatíveis e
-compactação. O botão de informações mostra o custo informado pela API para a resposta,
-incluindo suas chamadas de ferramentas e compactação. Estatísticas acumulam gastos feitos
-pela Selene, com filtros de período e detalhamento por modelo ou dia. Registros sobrevivem
-à edição e exclusão das conversas. Custos ausentes são indicados e não estimados, inclusive
-quando uma interrupção impede receber o evento de cobrança. O total não importa o histórico
-de gastos da conta OpenRouter em outros aplicativos.
-
-Referências: `https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties`
-
-e `https://openrouter.ai/docs/cookbook/administration/usage-accounting`.
-Catálogo e ordenação consultados ao vivo. Envio e cobrança validados no Electron com respostas
-simuladas, sem uma solicitação paga usando credenciais reais. Validação: `bun run test:openrouter`.
-
+Estatísticas mostram tokens, cache, sessões e velocidade de geração, com filtros por período, modelo e conversa.
 Envios em fila e redirecionamento no Code são recursos próprios solicitados pelo usuário,
 documentados em `docs/ENVIOS_CODE.md`. Não integram a paridade com o Odysseus.
 
@@ -544,7 +485,6 @@ O envio de arquivos de áudio foi integrado por solicitação do usuário, com a
 60 segundos e 10 MB por áudio de entrada. O compositor normaliza para WAV PCM16 mono e o processo principal
 valida o formato antes de persistir. Modelos incompatíveis são recusados. O histórico preserva os anexos.
 Transcrição pelo LFM3 Omni e reabertura do anexo foram validadas na interface real em uma pasta isolada.
-O OpenRouter recebe áudio somente quando o modelo declara essa modalidade; inferência remota não foi validada.
 O botão de microfone permite gravar e ouvir a prévia antes de enviar. O dispositivo é liberado ao concluir,
 trocar de conversa ou sair. A permissão fica restrita a áudio na interface principal, sem câmera.
 Gravação via MediaRecorder e transcrição real foram validadas com entrada de áudio simulada.
@@ -567,6 +507,35 @@ Pedidos isolados e claros para parar são tratados pelo aplicativo. A contençã
 incluindo os esquemas de ferramentas do desktop em uma reprodução isolada. Isso não comprova que o modelo obedeça
 a todos os pedidos nem altera o escopo de paridade com o Odysseus.
 
+O Chat informa a disponibilidade de renderização OpenUI local e mantém as instruções de formato em continuações
+curtas de pedidos recentes, como “Ent usa”. A biblioteca contém texto, indicadores, gráficos e perguntas com envio.
+Uma reprodução isolada com Qwen 3.5 9B gerou uma pergunta OpenUI válida após esse pedido de continuidade.
+Esse teste não comprova interação completa pela interface nem suporte a componentes arbitrários.
+O catálogo permitido permanece nas instruções de todos os turnos do Chat. Pedidos como “me dá mais exemplos”
+retomam a última resposta OpenUI, mesmo sem repetir o nome da integração. Uma reprodução isolada com Qwen 3.5 9B
+gerou texto, indicador, gráfico e pergunta aceitos pelo renderizador React no servidor.
+
+A integração visual passou a usar a biblioteca oficial `@openuidev/react-ui`, com cards fotográficos,
+carrosséis, gráficos de séries, tabelas, formulários, datas, seleções e ações. Os componentes anteriores
+permanecem apenas para leitura do histórico. As assinaturas enviadas ao modelo são derivadas do schema
+oficial, regenerado durante a compilação, e selecionadas conforme o pedido para controlar o uso de contexto.
+Pedidos naturais sobre hotéis, viagens e dashboards podem produzir interfaces sem mencionar OpenUI.
+O parser oficial valida a resposta final e permite uma tentativa de correção. Argumentos nomeados conhecidos
+são convertidos em posicionais sem executar código. Ações de formulário enviam os valores pela conversa;
+links aceitam somente HTTP ou HTTPS. O IPC de abertura externa pertence exclusivamente ao desktop.
+O teste `bun run test:openui` valida os exemplos controlados, envio dos valores e largura compacta em Electron.
+Isso não garante a qualidade de toda geração de modelos locais.
+O Qwen 3.5 9B recebe histórico visual como dados, sem os exemplos de código antigos. Pedidos de cronologia
+selecionam Steps, e a coleta de preferências exige Form. Demonstrações e formulários locais não recebem
+ferramentas de pesquisa no pedido de geração. Os sliders registram seus valores iniciais no estado do formulário;
+o envio preserva datas e valores e remove metadados internos dos controles.
+A pesquisa de imagens fornece URLs e páginas de origem. Fotos não observadas nas fontes são recusadas em
+recomendações factuais. Consulte `VALIDACAO_OPENUI.md` para os cenários executados com o Qwen real e seus limites.
+O reconhecimento visual também aceita blocos sem etiqueta, `OpenUI`, `openui-lang` e programas iniciados
+com `root = Stack(...)` sem cerca. A renderização ocorre com o bloco ainda aberto durante o streaming.
+O carregamento inicial da biblioteca exibe um estado de preparação, sem apresentar o código como resposta.
+O teste de interface alimenta a mensagem em duas etapas antes de fechar o bloco e verifica os elementos renderizados.
+
 O LFM3 local também prepara preventivamente históricos textuais com OpenUI como referências de dados,
 em vez de exemplos de respostas do assistente. A cópia foi reproduzida em duas versões de llama.cpp e na
 implementação oficial de referência em Transformers; a correção do contexto preservou a escolha B e permitiu
@@ -575,19 +544,8 @@ responder a um novo pedido aritmético sem repetir a interface. Essa adaptação
 Por solicitação do usuário após auditoria de confiabilidade, foram adicionados bloqueio de instância única,
 detecção de gravações concorrentes, três cópias rotativas do histórico, HTTPS e autenticação obrigatória no acesso web.
 O Code agora tem checkpoints com restauração revisada e isolamento opcional em worktree para conversas novas.
-Sessões nativas de inscrição são retomáveis e imagens são transportadas ao harness. Codex está restrito ao Code;
-Claude Chat desativa ferramentas nativas. São decisões próprias da Selene, sem ampliar a paridade com o Odysseus.
 Os limites, as validações reais e as pendências estão em `SEGURANCA.md` e no parecer da auditoria de novembro.
 
-Por solicitação do usuário, o Chat permite conversar pelo site do ChatGPT em sessão isolada,
-com resposta textual acompanhada na Selene e vínculo persistente com a conversa nativa.
-Essa decisão própria não amplia a paridade com o Odysseus. Limites e validação estão em `CHATGPT.md`.
-Conversas do ChatGPT são retomadas automaticamente pelo link persistido, inclusive depois de reiniciar a Selene.
-O histórico nativo deve carregar antes de um novo envio; os textos anteriores não são reenviados nesse caminho.
-
-Por solicitação do usuário, o seletor de esforço considera as capacidades anunciadas pelo Codex e pelo Claude Code.
-O esforço escolhido acompanha cada envio, incluindo sessões retomadas. Imagens também são aceitas pelos harnesses
-de assinatura, sem o antigo bloqueio textual e sem limite fixo de quantidade na Selene. Continuam valendo os limites
-de tamanho por arquivo e de contexto do modelo. A descoberta GitHub em pastas agregadoras percorre caminhos profundos
+A descoberta GitHub em pastas agregadoras percorre caminhos profundos
 e ignora repositórios sem remoto GitHub. Quando o Git recusa o proprietário, apenas os remotos da configuração
 explícita são lidos, sem includes e sem alterar a confiança do Git. São decisões próprias da Selene.

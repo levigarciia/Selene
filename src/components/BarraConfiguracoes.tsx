@@ -171,7 +171,7 @@ export function BarraConfiguracoes({
                             >
                                 <Icone size={16} className="shrink-0" />
                                 <span className="truncate">{nome}</span>
-                                {id === 'provedores' && alertaMotor && (
+                                {id === 'motor' && alertaMotor && (
                                     <span
                                         aria-label="Precisa de atenção"
                                         className="ml-auto size-1.5 rounded-full bg-[#eab1aa]"

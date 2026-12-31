@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import {
     encontrarDuplicada,
     formatarMemorias,
-    interpretarExtracao,
     selecionarMemorias,
     type Memoria,
 } from '../shared/memoria';
@@ -54,11 +53,4 @@ describe('memória', () => {
         expect(nomes('code')).not.toContain('esquecer');
     });
 
-    test('interpreta extração com raciocínio e comentários ao redor', () => {
-        const bruto =
-            '<think>analisando</think>Aqui está: [{"texto":"Mora em Curitiba","categoria":"identidade"},' +
-            '{"texto":"x","categoria":"fato"},{"texto":"Usa Bun","categoria":"invalida"}] pronto';
-        expect(interpretarExtracao(bruto)).toEqual([{ texto: 'Mora em Curitiba', categoria: 'identidade' }]);
-        expect(interpretarExtracao('nada')).toEqual([]);
-    });
 });

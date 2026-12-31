@@ -53,6 +53,7 @@ export type PreviaNavegador = {
     altura: number;
 };
 export type ServicoWeb = {
+    pesquisarImagens?: (consulta: string, sinal: AbortSignal) => Promise<string>;
     pesquisar: (consulta: string, sinal: AbortSignal, conversaId?: string) => Promise<string>;
     ler: (url: string, sinal: AbortSignal, conversaId?: string) => Promise<string>;
     preparar: (
@@ -70,6 +71,9 @@ const definir = (name: string, description: string, properties: object, required
 });
 
 export const ferramentasPesquisa = [
+    definir('pesquisar_imagens', 'Busca fotos reais e retorna imagens com url, descricao e fonte. ' +
+        'Use url como imagem e fonte como página de origem. Nunca invente URLs ou use páginas HTML como fotos.',
+    { consulta: { type: 'string' } }, ['consulta']),
     definir(
         'pesquisar_web',
         'Pesquisa na web e retorna títulos, links e trechos de fontes. Não invente resultados.',

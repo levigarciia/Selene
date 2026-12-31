@@ -1,6 +1,6 @@
 import type { Modelo } from './contratos';
 
-export type FamiliaModelo = 'qwen' | 'llama' | 'gemma' | 'deepseek' | 'liquid';
+export type FamiliaModelo = 'ajax' | 'qwen' | 'llama' | 'gemma' | 'deepseek' | 'liquid';
 export type CapacidadeModelo = 'raciocinio' | 'ferramentas' | 'code' | 'audio';
 export type ArquivoProjetor = { arquivo: string; tamanho: number; sha256: string };
 export type ModeloCatalogo = {
@@ -19,7 +19,7 @@ export type ModeloCatalogo = {
 };
 
 const ajax = {
-    familia: 'qwen',
+    familia: 'ajax',
     descricao: 'Modelo do Odysseus para agentes e ferramentas. No primeiro uso, baixa também o adaptador e o suporte visual (1,2 GB).',
     repositorio: 'pewdsiepie/Ajax-9B-GGUF',
     revisao: '87cc67d50496b1580aaff4ccbaf21102b9c3edbc',
@@ -149,15 +149,32 @@ export const catalogoModelos: ModeloCatalogo[] = [
         capacidades: ['raciocinio'],
     },
     {
+        id: 'gemma-4-e4b-q4',
+        familia: 'gemma',
+        nome: 'Gemma 4 E4B',
+        repositorio: 'unsloth/gemma-4-E4B-it-GGUF',
+        arquivo: 'gemma-4-E4B-it-Q4_K_M.gguf',
+        revisao: 'bfc15c382204943c3a8fff0c750b94ae2364d7a3',
+        tamanho: 4977171584,
+        sha256: '85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87',
+        projetorVisual: {
+            arquivo: 'mmproj-F16.gguf',
+            tamanho: 990372672,
+            sha256: 'ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51',
+        },
+        descricao: 'Conversas e análise de imagens. O projetor visual ocupa mais 990 MB.',
+        capacidades: ['raciocinio', 'ferramentas'],
+    },
+    {
         id: 'gemma-4-12b-q4',
         familia: 'gemma',
         nome: 'Gemma 4 12B',
         repositorio: 'unsloth/gemma-4-12b-it-GGUF',
         arquivo: 'gemma-4-12b-it-Q4_K_M.gguf',
-        revisao: 'gemma4_unified_encoder_free',
-        tamanho: 7598963788,
+        revisao: 'fc034cfff751157913579611efad8462ac1be606',
+        tamanho: 7121861440,
         sha256: '0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42',
-        descricao: 'Multimodal unificado encoder-free com áudio e visão nativos.',
+        descricao: 'Modelo maior para texto, raciocínio e programação.',
         capacidades: ['raciocinio', 'ferramentas', 'code'],
     },
     {
@@ -197,7 +214,7 @@ export const catalogoModelos: ModeloCatalogo[] = [
     {
         ...ajax,
         id: 'ajax-9b-q4',
-        nome: 'Ajax 9B Q4_K_M',
+        nome: 'Ajax',
         arquivo: 'ajax-base-Q4_K_M.gguf',
         tamanho: 5780098720,
         sha256: '0484bdb9ce47c5ffc3f2bdee86c1a7a6a91ae3b31a1563baf73d707160b63723',
@@ -205,12 +222,22 @@ export const catalogoModelos: ModeloCatalogo[] = [
     {
         ...ajax,
         id: 'ajax-9b-q8',
-        nome: 'Ajax 9B Q8_0',
+        nome: 'Ajax (Q8)',
         arquivo: 'ajax-base-Q8_0.gguf',
         tamanho: 9786068640,
         sha256: 'b3fea3baa3442cb3480754d34107311e7f7649445f8628d25a8ea4db319bafe9',
     },
 ];
+
+// Mantém os metadados necessários para instalações e favoritos de versões anteriores.
+const edicoesAnteriores = new Set([
+    'llama-3.2-1b-q4', 'llama-3.2-3b-q4', 'qwen3-14b-q4', 'deepseek-r1-1.5b-q4', 'ajax-9b-q8', 'bonsai-27b-q2',
+]);
+
+export function catalogoVisivel(modelos: Modelo[], favoritos: string[]): ModeloCatalogo[] {
+    return catalogoModelos.filter(item =>
+        !edicoesAnteriores.has(item.id) || favoritos.includes(item.id) || encontrarModeloLocal(item, modelos));
+}
 
 /** Identifica arquivos já disponíveis, incluindo importações com o nome e tamanho da edição do catálogo. */
 export function encontrarModeloLocal(item: ModeloCatalogo, modelos: Modelo[]): Modelo | undefined {

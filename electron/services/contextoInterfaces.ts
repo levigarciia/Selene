@@ -1,5 +1,16 @@
 import { descreverInterfacesAnteriores, pedeRepeticaoInterface } from '../../shared/openui';
 import type { MensagemModelo } from './contexto';
+import { normalizarRespostaOpenUI } from '../../shared/normalizarOpenUI';
+import { separarBlocosOpenUI } from '../../shared/blocosOpenUI';
+
+/** Preserva papéis e ferramentas, substituindo apenas o código visual antigo por seus dados no Qwen local. */
+export function prepararHistoricoVisualQwen(mensagens: MensagemModelo[]): MensagemModelo[] {
+    return mensagens.map((mensagem) => {
+        if (mensagem.role !== 'assistant' || typeof mensagem.content !== 'string' ||
+            !separarBlocosOpenUI(mensagem.content).some((parte) => parte.tipo === 'interface')) return mensagem;
+        return { ...mensagem, content: descreverInterfacesAnteriores(normalizarRespostaOpenUI(mensagem.content)) };
+    });
+}
 
 /** Evita que interfaces antigas sejam exemplos de resposta para o LFM3 em conversas textuais. */
 export function prepararReferenciasInterfaces(mensagens: MensagemModelo[], pedido = ''): MensagemModelo[] {

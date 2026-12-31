@@ -1,6 +1,7 @@
 import { CpuIcon } from '@phosphor-icons/react';
 import type { CSSProperties } from 'react';
 import type { FamiliaModelo } from '../../shared/catalogo';
+import ajax from '../assets/modelos/ajax.png';
 import qwen from '../assets/modelos/qwen.svg';
 import llama from '../assets/modelos/llama.svg';
 import gemma from '../assets/modelos/gemma.svg';
@@ -18,6 +19,21 @@ export function IconeModelo({
     nome?: string;
     tamanho?: number;
 }) {
+    if (familia === 'ajax' || (!familia && /^ajax\b/i.test(nome))) {
+        // A marca oficial traz símbolo e texto juntos. Enquadra o símbolo à esquerda.
+        return (
+            <span
+                data-ui="icone-modelo familia-ajax"
+                aria-hidden="true"
+                className="inline-block shrink-0 invert mix-blend-screen"
+                style={{
+                    width: tamanho,
+                    height: tamanho,
+                    background: `url("${ajax}") 24.6% center / 500% no-repeat`,
+                }}
+            />
+        );
+    }
     const identificada =
         familia ??
         (Object.keys(icones) as FamiliaModelo[]).find((chave) => nome.toLocaleLowerCase('pt-BR').includes(chave));

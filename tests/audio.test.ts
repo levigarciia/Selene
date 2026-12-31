@@ -27,9 +27,6 @@ test('normalização e validação recusam WAV inválido, estéreo, truncamento 
     expect(() => codificarAudio(new Float32Array([NaN]))).toThrow('inválidas');
     expect(modeloAceitaAudio(modelo)).toBe(true);
     expect(modeloAceitaAudio({ ...modelo, nome: 'Qwen', caminho: 'qwen.gguf' })).toBe(false);
-    expect(modeloAceitaAudio({ ...modelo, openrouter: {
-        id: 'teste', imagens: false, audio: true, ferramentas: false, raciocinio: false, contexto: 8192,
-    } })).toBe(true);
 });
 
 test('áudio persiste, volta no histórico multimodal, é estimado sem base64 e respeita descarte', async () => {

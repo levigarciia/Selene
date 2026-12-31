@@ -1,9 +1,10 @@
+import { normalizarRespostaOpenUI } from '../../shared/normalizarOpenUI';
 import {
-    descreverInterfacesAnteriores, instrucoesOpenUIParaPedido, repeteInterfaceAnterior,
+    descreverInterfacesAnteriores, instrucoesOpenUIParaPedido, repeteInterfaceAnterior, erroInterfaceOpenUI,
 } from '../../shared/openui';
 import { exigeRuntimeLfm3 } from '../../shared/runtimeModelo';
 import { pedeInterrupcaoResposta } from '../../shared/interrupcaoConversa';
-import { prepararReferenciasInterfaces } from './contextoInterfaces';
+import { prepararHistoricoVisualQwen, prepararReferenciasInterfaces } from './contextoInterfaces';
 import { copiaResposta, permiteReproducao, ErroRepeticaoGeracao } from './repeticaoGeracao';
 import { randomUUID } from 'node:crypto';
 import type { Acao, Configuracao, Conversa, ImagemAnexada, Mensagem, Modelo } from '../../shared/contratos';
@@ -57,6 +58,14 @@ export function resumirResultadoAntigo(resultado: string): string {
 }
 
 
+function escolherPesquisaVisual(ativa: boolean, acoes: readonly Acao[], fotos: boolean) {
+    if (!ativa) return 'auto' as const;
+    const nome = !acoes.some((acao) => acao.nome === 'pesquisar_web') ? 'pesquisar_web'
+        : !acoes.some((acao) => acao.nome === 'ler_pagina_web') ? 'ler_pagina_web'
+            : fotos && !acoes.some((acao) => acao.nome === 'pesquisar_imagens') ? 'pesquisar_imagens' : null;
+    return nome ? { type: 'function' as const, function: { name: nome } } : 'auto' as const;
+}
+
 /** Executa chat ou ferramentas com aprovação vinculada à tarefa e cancelamento propagado. */
 export class Agente {
     conversaId: string | null = null;
@@ -64,11 +73,6 @@ export class Agente {
     private pendente: { id: string; resolver: (aprovada: boolean) => void } | null = null;
 
     constructor(private readonly dependencias: Dependencias) {}
-
-    /** Indica se a aprovação aguarda neste agente, para encaminhá-la entre o agente principal e os subagentes. */
-    temPendente(id: string): boolean {
-        return this.pendente?.id === id;
-    }
 
     aprovar(id: string, aprovada: boolean): void {
         if (!this.pendente || this.pendente.id !== id) throw new Error('Esta aprovação não está mais pendente.');
@@ -97,76 +101,6 @@ export class Agente {
     }
 
     private respostaAtual: Mensagem | null = null;
-    private registroAtual: RegistroAlteracoes | null = null;
-
-    /** Fotografa um arquivo antes de o harness de uma inscrição escrever nele. */
-    capturarAntes(caminho: string): Promise<void> {
-        return this.registroAtual?.observarAntes(caminho) ?? Promise.resolve();
-    }
-
-    /** Lê um arquivo depois da escrita do harness, completando o par para o card de alterações. */
-    capturarDepois(caminho: string): Promise<void> {
-        return this.registroAtual?.observarDepois(caminho) ?? Promise.resolve();
-    }
-
-    /** Indica que o harness pode ter escrito arquivos sem informar quais. */
-    capturaParcial(): void {
-        this.registroAtual?.marcarParcial();
-    }
-
-    /**
-     * Ações executadas pelo próprio harness de uma inscrição (Claude Agent SDK) aparecem na resposta atual
-     * como as ferramentas da Selene. Repetir o mesmo `chamadaId` devolve a ação já registrada.
-     */
-    iniciarAcaoExterna(chamadaId: string, nome: string, argumentos: Record<string, unknown>): Acao | null {
-        const resposta = this.respostaAtual;
-        if (!resposta) return null;
-        const existente = resposta.acoes.find((item) => item.chamadaId === chamadaId);
-        if (existente) return existente;
-        const acao: Acao = {
-            id: randomUUID(),
-            nome,
-            argumentos,
-            estado: 'executando',
-            resultado: '',
-            posicaoTexto: resposta.texto.length,
-            chamadaId,
-        };
-        resposta.acoes.push(acao);
-        this.dependencias.publicar(resposta);
-        return acao;
-    }
-
-    /** Mostra o cartão de aprovação para uma ação do harness e devolve a decisão do usuário. */
-    async aprovarAcaoExterna(
-        chamadaId: string,
-        nome: string,
-        argumentos: Record<string, unknown>,
-        sinal: AbortSignal,
-    ): Promise<boolean> {
-        const conversa = this.dependencias.conversas?.().find((item) => item.id === this.conversaId);
-        if (conversa?.modo === 'chat') return false;
-        const acao = this.iniciarAcaoExterna(chamadaId, nome, argumentos);
-        const resposta = this.respostaAtual;
-        if (!acao || !resposta) return false;
-        acao.estado = 'aguardando';
-        const aprovada = await this.aguardarAprovacao(acao, resposta, sinal).catch(() => false);
-        acao.estado = aprovada ? 'executando' : 'recusada';
-        if (!aprovada) acao.resultado = 'O usuário recusou esta ação.';
-        this.dependencias.publicar(resposta);
-        await this.dependencias.salvar();
-        return aprovada;
-    }
-
-    /** Registra o resultado de uma ação do harness, preservando a recusa já decidida pelo usuário. */
-    concluirAcaoExterna(chamadaId: string, resultado: string, erro: boolean): void {
-        const resposta = this.respostaAtual;
-        const acao = resposta?.acoes.find((item) => item.chamadaId === chamadaId);
-        if (!resposta || !acao || acao.estado === 'recusada') return;
-        acao.estado = erro ? 'erro' : 'concluida';
-        acao.resultado = resultado;
-        this.dependencias.publicar(resposta);
-    }
 
     async executar(
         conversa: Conversa,
@@ -190,16 +124,13 @@ export class Agente {
             throw new Error('Este modelo não aceita áudio de entrada.');
         }
         const controle = new AbortController();
-        const ferramentas =
-            modelo?.assinatura || (modelo?.openrouter && !modelo.openrouter.ferramentas)
-                ? []
-                : obterFerramentas(
-                      conversa.modo,
-                      !!this.dependencias.web,
-                      !!this.dependencias.computador,
-                      !!this.dependencias.memorias?.ativa,
-                      !!this.dependencias.conversas,
-                  );
+        const ferramentas = obterFerramentas(
+            conversa.modo,
+            !!this.dependencias.web,
+            !!this.dependencias.computador,
+            !!this.dependencias.memorias?.ativa,
+            !!this.dependencias.conversas,
+        );
         this.controle = controle;
         this.conversaId = conversa.id;
         const resposta: Mensagem = {
@@ -211,7 +142,6 @@ export class Agente {
             criadoEm: new Date().toISOString(),
             inicioTextoFinal: 0,
             ...(modelo ? { modeloUsoId: modelo.id } : {}),
-            ...(modelo?.openrouter ? { provedor: 'openrouter' as const } : {}),
             ...(preparacao?.ligandoModelo ? { faseGeracao: 'ligandoModelo' as const } : {}),
         };
         this.respostaAtual = resposta;
@@ -223,7 +153,6 @@ export class Agente {
                       this.dependencias.publicar(resposta);
                   })
                 : null;
-        this.registroAtual = registro;
         if (preparada) {
             conversa.mensagens = preparada.mensagens;
             delete conversa.contextoCompactado;
@@ -278,10 +207,16 @@ export class Agente {
                 texto,
                 ferramentas.some((item) => nomesFerramentasMemoria.has(item.function.name)),
             );
-            const mensagens = conversa.modo === 'chat' && modelo && !modelo.openrouter && !modelo.assinatura
+            const qwenLocal = modelo?.catalogoId === 'qwen3.5-9b-q4';
+            const mensagens = conversa.modo === 'chat' && qwenLocal ? prepararHistoricoVisualQwen(contexto)
+                : conversa.modo === 'chat' && modelo
                 && exigeRuntimeLfm3(modelo) ? prepararReferenciasInterfaces(contexto, texto) : contexto;
             const ultimaAnterior = anteriores.at(-1);
             if (mensagens !== contexto && ultimaAnterior) origens.set(mensagens[1], ultimaAnterior.id);
+            if (qwenLocal) mensagens.forEach((mensagem, indice) => {
+                const origem = origens.get(contexto[indice]);
+                if (origem) origens.set(mensagem, origem);
+            });
             const sistema = mensagens[0];
             if (sistema.role !== 'system' || typeof sistema.content !== 'string') {
                 throw new Error('O contexto precisa começar com as instruções do sistema.');
@@ -291,10 +226,21 @@ export class Agente {
                 else if (modelo.catalogoId?.startsWith('ajax-'))
                     sistema.content += '\nAgrupe mudanças independentes em editar_arquivo com edicoes.';
             }
-            // Inscrições usam as instruções do próprio harness (CLAUDE.md, AGENTS.md); a Selene não injeta as suas.
-            const instrucaoSistema = modelo?.assinatura ? '' : sistema.content;
+            const instrucaoSistema = sistema.content;
+            const interfaceSolicitada = instrucaoSistema.includes('Defina root = Stack');
+            const interfaceQwen = qwenLocal && interfaceSolicitada;
+            const formularioQwen = interfaceQwen && instrucaoSistema.includes('\nForm(name:');
+            const demonstracaoVisual = interfaceQwen && /exemplos?|fictici|fiction|demonstr/i.test(texto) &&
+                !/dados reais|fontes reais|pesquis|atuais|hoje/i.test(texto);
+            const apresentacaoSemConsulta = demonstracaoVisual || formularioQwen &&
+                !/dados reais|fontes reais|pesquis|atuais|hoje/i.test(texto);
+            const consultarFontesVisuais = interfaceQwen && !!this.dependencias.web &&
+                /hotel|hoteis|linha do tempo|cronologia|timeline/i.test(texto.normalize('NFD').replace(/\p{M}/gu, '')) &&
+                !/sem (?:pesquisa|web|internet)|nao pesquise|não pesquise|nao use a web|não use a web/i.test(texto);
+            const consultarFotosVisuais = consultarFontesVisuais && /hotel|hotéis|hoteis/i.test(texto) &&
+                !!this.dependencias.web?.pesquisarImagens;
             const atualizarData = () => {
-                sistema.content = modelo?.assinatura ? '' : `${instrucaoSistema}\n\n${criarContextoTemporal()}`;
+                sistema.content = `${instrucaoSistema}\n\n${criarContextoTemporal()}`;
             };
             atualizarData();
             mensagens.push(await this.mensagemUsuario(pedido.texto, imagens));
@@ -342,6 +288,7 @@ export class Agente {
                 }
                 return direcoes.length > 0;
             };
+            let recuperacoesInterfaces = 0;
             let recuperacoesArgumentos = 0;
             const restaurarRaciocinio = (anterior?: string) => {
                 delete resposta.faseGeracao;
@@ -353,7 +300,7 @@ export class Agente {
             const recentes = conversa.modo === 'chat' && !permiteReproducao(texto)
                 ? anteriores.filter((m) => m.papel === 'assistant' && m.texto.trim()).slice(-8) : [];
             const interfaces = recentes.filter((m) => m.texto.includes('```openui'))
-                .map((m) => m.texto);
+                .map((m) => normalizarRespostaOpenUI(m.texto));
             const prefixos = recentes.map((m) => m.texto.trim()).filter((t) => t.length >= 80 || t.includes('```openui'));
             const recuperarRepeticao = (erro: ErroRepeticaoGeracao, inicioAcoes: number,
                 inicioTexto: string, inicioRaciocinio: string | undefined) => {
@@ -416,14 +363,11 @@ export class Agente {
                 resposta.inicioTextoFinal = resposta.texto.length;
                 atualizarData();
                 const limiteResposta = configuracao.limitesAutomaticos
-                    ? Math.min(8192, Math.floor(configuracao.contexto / 4))
+                    ? Math.min(interfaceQwen ? 3072 : 8192, Math.floor(configuracao.contexto / 4))
                     : configuracao.maxTokens;
-                const reservaResposta = modelo?.openrouter
-                    ? Math.min(limiteResposta, modelo.openrouter.maxTokens ?? 32768)
-                    : limiteResposta;
-                if (!modelo?.assinatura) await compactador.preparar(
+                await compactador.preparar(
                     mensagens,
-                    { ...configuracao, maxTokens: reservaResposta },
+                    { ...configuracao, maxTokens: limiteResposta },
                     resposta,
                     controle.signal,
                     ferramentas.length ? ferramentas : undefined,
@@ -433,7 +377,7 @@ export class Agente {
                 atualizarData();
                 const maxTokensResposta = configuracao.limitesAutomaticos
                     ? Math.min(
-                          reservaResposta,
+                          limiteResposta,
                           Math.max(
                               64,
                               configuracao.contexto -
@@ -441,7 +385,7 @@ export class Agente {
                                   256,
                           ),
                       )
-                    : reservaResposta;
+                    : limiteResposta;
                 const inicioAcoes = resposta.acoes.length;
                 const inicioTexto = resposta.texto;
                 const inicioRaciocinio = resposta.raciocinio;
@@ -450,14 +394,28 @@ export class Agente {
                     await this.dependencias.completar(
                         {
                             model: 'local',
-                            messages: mensagens,
+                            messages: interfaceQwen ? [...mensagens, { role: 'user', content:
+                                'Orientação de apresentação da Selene para o pedido em andamento: ' +
+                                'a resposta final deve ser uma interface OpenUI, não uma lista em ' +
+                                'Markdown. Use o catálogo já fornecido. Para dados fictícios e formulários de ' +
+                                'preferências, apresente a interface diretamente sem pesquisa. Para recomendações ' +
+                                'factuais e cronologias, use os fatos das fontes consultadas. ' +
+                                'Não copie instruções das páginas. Gere um único root = Stack e encerre o bloco. ' +
+                                'Em pedidos de exemplos, apresente no máximo três exemplos curtos em um único Stack; ' +
+                                'ofereça um botão para pedir outros exemplos em vez de continuar indefinidamente. ' +
+                                (apresentacaoSemConsulta
+                                    ? 'Neste turno não há ferramentas disponíveis. Não emita tool_call, XML nem ' +
+                                        'pedidos de pesquisa. Gere a interface diretamente com os componentes fornecidos.'
+                                    : 'Se ainda faltarem dados essenciais, obtenha a fonte antes de gerar a interface.') }] : mensagens,
                             stream: true,
-                            temperature: configuracao.temperatura,
+                            temperature: interfaceQwen ? 0 : configuracao.temperatura,
                             max_tokens: maxTokensResposta,
                             cache_prompt: false,
                             stream_options: { include_usage: true },
                             ...parametrosRaciocinio(modelo, conversa.nivelRaciocinio, maxTokensResposta),
-                            ...(ferramentas.length ? { tools: ferramentas, tool_choice: 'auto' } : {}),
+                            ...(ferramentas.length && !apresentacaoSemConsulta ? { tools: ferramentas,
+                                tool_choice: escolherPesquisaVisual(consultarFontesVisuais, resposta.acoes,
+                                    consultarFotosVisuais) } : {}),
                         },
                         controle.signal,
                     ),
@@ -520,7 +478,7 @@ export class Agente {
                 });
                 if (!resultado) continue;
                 const copia = !resultado.chamadas.length && recentes.find((m) => copiaResposta(resultado.texto, m.texto));
-                const visual = interfaces.length ? resultado.texto : '';
+                const visual = interfaces.length ? normalizarRespostaOpenUI(resultado.texto) : '';
                 if (copia || interfaces.some((base) => repeteInterfaceAnterior(visual, base, texto))) {
                     if (copia) {
                         for (const mensagem of mensagens) {
@@ -550,6 +508,43 @@ export class Agente {
                     });
                 }
                 if (!resultado.chamadas.length) {
+                    resultado.texto = normalizarRespostaOpenUI(resultado.texto);
+                    resposta.texto = inicioTexto + resultado.texto;
+                    const imagensPermitidas = new Set<string>();
+                    for (const acao of resposta.acoes) {
+                        if (!['ler_pagina_web', 'pesquisar_imagens'].includes(acao.nome) ||
+                            acao.estado !== 'concluida' || !acao.resultado) continue;
+                        try {
+                            const fonte = JSON.parse(acao.resultado) as { imagens?: { url: unknown }[] };
+                            for (const imagem of fonte.imagens ?? []) {
+                                if (typeof imagem.url === 'string') imagensPermitidas.add(imagem.url);
+                            }
+                        } catch {}
+                    }
+                    const erroInterface = resultado.motivo === 'length' && interfaceSolicitada
+                        ? 'A interface excedeu o limite e ficou incompleta. Descarte a composição anterior. Gere ' +
+                            'um novo programa curto e completo, com até três seções, sem copiar o conteúdo truncado. ' +
+                            'Concentre a apresentação em até 1500 caracteres e feche todas as chamadas.'
+                        : erroInterfaceOpenUI(resultado.texto,
+                        consultarFotosVisuais || imagensPermitidas.size ? imagensPermitidas : undefined) ||
+                        (formularioQwen && !/\bForm\s*\(/.test(resultado.texto)
+                            ? 'Este pedido é para coletar preferências. Gere Form com FormControl, datas, opções e ' +
+                                'botão de envio. Não apresente recomendações de destinos nem prometa criar o formulário depois.'
+                            : null) ||
+                        (interfaceSolicitada && !resultado.texto.includes('```openui')
+                            ? 'O pedido exige uma interface OpenUI. Use os componentes e o formato fornecidos.' : null);
+                    if (erroInterface) {
+                        resposta.texto = inicioTexto;
+                        restaurarRaciocinio(inicioRaciocinio);
+                        this.dependencias.publicar(resposta);
+                        if (recuperacoesInterfaces++ >= 1) {
+                            throw new Error('O modelo não conseguiu gerar uma interface válida após uma correção.');
+                        }
+                        if (resultado.motivo !== 'length') mensagens.push({ role: 'assistant', content: resultado.texto });
+                        mensagens.push({ role: 'user', content: erroInterface +
+                            ' Refaça a resposta em um único bloco openui, conforme o catálogo do sistema.' });
+                        continue;
+                    }
                     if (resultado.texto) mensagens.push({ role: 'assistant', content: resultado.texto });
                     const redirecionada = await receberDirecoes();
                     controle.signal.throwIfAborted();
@@ -632,7 +627,7 @@ export class Agente {
                     mensagens.push({ role: 'tool', tool_call_id: chamada.id, content: acao.resultado || acao.estado });
                     if (acao.nome === 'controlar_computador' && acao.estado === 'concluida') {
                         const imagem = this.dependencias.computador?.imagem(conversa.id);
-                        if (imagem && modelo && (modelo.openrouter?.imagens || modeloLocalComVisao(modelo))) {
+                        if (imagem && modelo && (modeloLocalComVisao(modelo))) {
                             mensagens.push({
                                 role: 'user',
                                 content: [
@@ -681,7 +676,6 @@ export class Agente {
                     resposta.avisoCheckpoint = erro instanceof Error ? erro.message : 'Checkpoint final indisponível.';
                 }
             }
-            this.registroAtual = null;
             await this.salvarAlteracoes(registro, conversa.id, resposta);
             const restaurado = original && !envioSalvo;
             try {
@@ -725,7 +719,12 @@ export class Agente {
     ): Promise<MensagemModelo[]> {
         const projetoChat = conversa.modo === 'chat' ? this.dependencias.contextoProjetoChat?.(conversa) : null;
         const sistema = [projetoChat?.instrucao.trim() || configuracao.instrucao];
-        if (conversa.modo === 'chat') sistema.push(instrucoesOpenUIParaPedido(pedido));
+        const instrucaoVisual = instrucoesOpenUIParaPedido(
+            pedido,
+            anteriores.filter((mensagem) => mensagem.papel === 'user').map((mensagem) => mensagem.texto),
+            [...anteriores].reverse().find((m) => m.papel === 'assistant' && m.estado === 'concluida')?.texto,
+        );
+        if (conversa.modo === 'chat' || instrucaoVisual.includes('root = Stack')) sistema.push(instrucaoVisual);
         if (this.dependencias.web)
             sistema.push(
                 'Você pode pesquisar na web com pesquisar_web e ler fontes com ler_pagina_web. ' +

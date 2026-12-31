@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, rm, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { esquemaDados, type Dados } from '../../shared/contratos';
 import { reunirRegistrosUso } from '../../shared/estatisticas';
@@ -7,28 +7,52 @@ import { recuperarPullRequests } from '../../shared/pullRequests';
 import { gravarAtomico } from './arquivosSeguros';
 import { comBloqueioDados } from './bloqueioDados';
 
-/**
- * Remove entradas de modelos remotos gravadas sem o vínculo OpenRouter. Elas aparecem como modelos locais
- * porque não têm arquivo nem catálogo; conversas que as usavam passam ao cadastro OpenRouter equivalente.
- */
-export function removerModelosRemotosOrfaos(dados: Dados): boolean {
-    const orfaos = dados.modelos.filter(
-        (modelo) => !modelo.openrouter && !modelo.assinatura && !modelo.chatgptWeb
-            && !modelo.catalogoId && modelo.tamanho === 0,
-    );
-    if (!orfaos.length) return false;
-    const substitutos = new Map<string, string>();
-    for (const orfao of orfaos) {
-        const cadastrado = dados.modelos.find((modelo) => modelo.openrouter && modelo.caminho === orfao.caminho);
-        if (cadastrado) substitutos.set(orfao.id, cadastrado.id);
-    }
+// O schema atual descarta campos antigos. Leia apenas as marcas de origem antes de salvar a migração.
+type UsoLegado = { provedor?: string; custoUsd?: number };
+type PerfilLegado = {
+    modelos?: { openrouter?: unknown; assinatura?: unknown; chatgptWeb?: unknown }[];
+    conversas?: { mensagens?: UsoLegado[] }[];
+    registrosUso?: UsoLegado[];
+};
+function usoExterno(uso?: UsoLegado) {
+    return !!uso?.provedor || uso?.custoUsd !== undefined;
+}
+
+export function removerModelosRemotosOrfaos(dados: Dados, original: PerfilLegado = {}): boolean {
+    const orfaos = dados.modelos.filter((modelo, indice) => {
+        const antigo = original.modelos?.[indice];
+        return (
+            antigo?.openrouter ||
+            antigo?.assinatura ||
+            antigo?.chatgptWeb ||
+            (!modelo.catalogoId && modelo.tamanho === 0 && !/\.gguf$/i.test(modelo.caminho))
+        );
+    });
+    const favoritos = dados.favoritosCatalogo;
+    dados.favoritosCatalogo = favoritos.filter((id) => !id.startsWith('openrouter:'));
     const removidos = new Set(orfaos.map((orfao) => orfao.id));
-    for (const conversa of dados.conversas) {
-        if (!conversa.modeloId || !removidos.has(conversa.modeloId)) continue;
-        conversa.modeloId = substitutos.get(conversa.modeloId) ?? null;
-    }
+    const externas = new Set<string>();
+    dados.registrosUso.forEach((registro, indice) => {
+        if (usoExterno(original.registrosUso?.[indice]) || (registro.modeloId && removidos.has(registro.modeloId)))
+            externas.add(registro.mensagemId);
+    });
+    dados.conversas.forEach((conversa, indice) => {
+        if (conversa.modeloId && removidos.has(conversa.modeloId)) conversa.modeloId = null;
+        conversa.mensagens.forEach((mensagem, posicao) => {
+            if (
+                usoExterno(original.conversas?.[indice]?.mensagens?.[posicao]) ||
+                (mensagem.modeloUsoId && removidos.has(mensagem.modeloUsoId))
+            )
+                externas.add(mensagem.id);
+            if (!externas.has(mensagem.id)) return;
+            delete mensagem.desempenho;
+            delete mensagem.medicoesModelo;
+            delete mensagem.modeloUsoId;
+        });
+    });
+    dados.registrosUso = dados.registrosUso.filter((registro) => !externas.has(registro.mensagemId));
     dados.modelos = dados.modelos.filter((modelo) => !removidos.has(modelo.id));
-    return true;
+    return removidos.size > 0 || externas.size > 0 || favoritos.length !== dados.favoritosCatalogo.length;
 }
 
 /** Mantém os dados pessoais em arquivo validado, com gravações atômicas e sequenciais. */
@@ -42,6 +66,7 @@ export class Persistencia {
 
     async abrir(): Promise<void> {
         await mkdir(this.pasta, { recursive: true });
+        await rm(join(this.pasta, 'openrouter.key'), { force: true });
         try {
             const texto = await this.lerDados();
             this.versaoDisco = texto;
@@ -50,8 +75,12 @@ export class Persistencia {
                 bruto.configuracao.backend = 'auto';
             }
             this.dados = esquemaDados.parse(bruto);
+            for (const modelo of this.dados.modelos) {
+                if (modelo.catalogoId === 'ajax-9b-q4') modelo.nome = 'Ajax';
+                if (modelo.catalogoId === 'ajax-9b-q8') modelo.nome = 'Ajax (Q8)';
+            }
             const projetosMigrados = migrarProjetos(this.dados);
-            const modelosMigrados = removerModelosRemotosOrfaos(this.dados);
+            const modelosMigrados = removerModelosRemotosOrfaos(this.dados, bruto);
             const prsMigrados = this.dados.conversas.map(recuperarPullRequests).some(Boolean);
             if (bruto.projetos === undefined || projetosMigrados || modelosMigrados || prsMigrados) {
                 await this.salvar();
@@ -137,28 +166,30 @@ export class Persistencia {
     salvar(): Promise<void> {
         this.dados.registrosUso = reunirRegistrosUso(this.dados);
         const texto = JSON.stringify(esquemaDados.parse(this.dados), null, 4);
-        const gravar = () => comBloqueioDados(join(this.pasta, 'selene.lock'), async () => {
-            const atual = await this.lerAtual();
-            if (atual !== this.versaoDisco) {
-                throw new Error('Outra instância alterou o histórico. Reabra a Selene antes de salvar.');
-            }
-            if (atual !== null) {
-                esquemaDados.parse(JSON.parse(atual));
-                for (let indice = 2; indice >= 1; indice--) {
-                    const anterior = await readFile(join(this.pasta, `selene.backup.${indice}.json`), 'utf8')
-                        .catch((erro: NodeJS.ErrnoException) => {
-                            if (erro.code !== 'ENOENT') throw erro;
-                            return null;
-                        });
-                    if (anterior !== null) {
-                        await gravarAtomico(join(this.pasta, `selene.backup.${indice + 1}.json`), anterior);
-                    }
+        const gravar = () =>
+            comBloqueioDados(join(this.pasta, 'selene.lock'), async () => {
+                const atual = await this.lerAtual();
+                if (atual !== this.versaoDisco) {
+                    throw new Error('Outra instância alterou o histórico. Reabra a Selene antes de salvar.');
                 }
-                await gravarAtomico(join(this.pasta, 'selene.backup.1.json'), atual);
-            }
-            await gravarAtomico(join(this.pasta, 'selene.json'), texto);
-            this.versaoDisco = texto;
-        });
+                if (atual !== null) {
+                    esquemaDados.parse(JSON.parse(atual));
+                    for (let indice = 2; indice >= 1; indice--) {
+                        const anterior = await readFile(join(this.pasta, `selene.backup.${indice}.json`), 'utf8').catch(
+                            (erro: NodeJS.ErrnoException) => {
+                                if (erro.code !== 'ENOENT') throw erro;
+                                return null;
+                            },
+                        );
+                        if (anterior !== null) {
+                            await gravarAtomico(join(this.pasta, `selene.backup.${indice + 1}.json`), anterior);
+                        }
+                    }
+                    await gravarAtomico(join(this.pasta, 'selene.backup.1.json'), atual);
+                }
+                await gravarAtomico(join(this.pasta, 'selene.json'), texto);
+                this.versaoDisco = texto;
+            });
         const proxima = this.fila.then(gravar, gravar);
         this.fila = proxima;
         return proxima;

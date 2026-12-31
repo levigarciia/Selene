@@ -150,5 +150,4 @@ export async function isolarConversa(conversa: Conversa, pastaDados: string): Pr
     await mkdir(dirname(pasta), { recursive: true });
     await git(conversa.projeto, ['worktree', 'add', '-b', `selene/${id}`, '--', pasta, 'HEAD']);
     conversa.pastaRepositorio = await realpath(pasta);
-    delete conversa.sessaoAssinatura;
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { stat } from 'node:fs/promises';
 import { setTimeout as esperar } from 'node:timers/promises';
 import type { Page } from 'playwright';
-import { catalogoModelos } from '../shared/catalogo';
+import { catalogoVisivel } from '../shared/catalogo';
 import type { Estado } from '../shared/contratos';
 
 async function aguardarEstado(pagina: Page, condicao: (estado: Estado) => boolean, prazo = 15000): Promise<Estado> {
@@ -27,8 +27,9 @@ export async function validarCatalogo(pagina: Page): Promise<void> {
     await pagina.getByRole('button', { name: 'Explorar modelos', exact: true }).click();
     const catalogo = pagina.getByRole('dialog', { name: 'Catálogo de modelos' });
     await catalogo.waitFor();
+    const catalogoModelos = catalogoVisivel([], []);
     const nomes = await catalogo.locator('[data-ui~="item-catalogo"] strong').allTextContents();
-    assert.deepEqual(nomes.slice(0, 2), ['Ajax 9B Q4_K_M', 'Ajax 9B Q8_0']);
+    assert.deepEqual(nomes.slice(0, 2), ['Qwen3.5 4B', 'Qwen3.5 2B']);
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(), catalogoModelos.length);
     await pagina.getByRole('button', { name: 'Família Qwen', exact: true }).click();
     assert.equal(await catalogo.locator('[data-ui~="item-catalogo"]').count(),
@@ -65,7 +66,7 @@ export async function validarCatalogo(pagina: Page): Promise<void> {
 
 /** Valida um download externo completo e a seleção do modelo, sem substituir arquivos do usuário. */
 export async function validarDownloadReal(pagina: Page, id: string): Promise<string> {
-    const item = catalogoModelos.find((modelo) => modelo.id === id);
+    const item = catalogoVisivel([], []).find((modelo) => modelo.id === id);
     assert.ok(item, 'O modelo de validação deve pertencer ao catálogo.');
     await pagina.getByRole('button', { name: 'Modelo da conversa', exact: true }).click();
     await pagina.getByRole('button', { name: 'Baixar ' + item.nome, exact: true }).click();

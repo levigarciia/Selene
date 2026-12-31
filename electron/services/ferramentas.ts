@@ -271,8 +271,14 @@ export async function prepararFerramenta(
         if (!memorias?.ativa) throw new Error('A memória está desativada nas configurações.');
         return memorias.preparar(nome, entrada, conversa);
     }
-    if (nome === 'pesquisar_web' || nome === 'ler_pagina_web') {
+    if (nome === 'pesquisar_web' || nome === 'ler_pagina_web' || nome === 'pesquisar_imagens') {
         if (!web) throw new Error('Pesquisa na web indisponível.');
+        if (nome === 'pesquisar_imagens') {
+            const argumentos = esquemaPesquisaWeb.parse(entrada);
+            if (!web.pesquisarImagens) throw new Error('Pesquisa de imagens indisponível neste ambiente.');
+            return { argumentos, aprovacao: false, previa: argumentos.consulta,
+                executar: (sinal) => web.pesquisarImagens!(argumentos.consulta, sinal) };
+        }
         if (nome === 'pesquisar_web') {
             const argumentos = esquemaPesquisaWeb.parse(entrada);
             return {

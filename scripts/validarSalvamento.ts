@@ -30,7 +30,7 @@ export async function validarSalvamento(pagina: Page, aplicativo: ElectronApplic
     const pid = await pidMotor(aplicativo);
     await pagina.getByRole('button', { name: 'Configurações', exact: true }).click();
     const secoes = pagina.getByRole('navigation', { name: 'Seções das configurações' });
-    await secoes.getByRole('button', { name: 'Provedores', exact: true }).click();
+    await secoes.getByRole('button', { name: 'Motor local', exact: true }).click();
     await pagina.getByLabel('Temperatura', { exact: true }).fill('0.3');
     await pagina.waitForFunction(async () => {
         const estado = await window.selene!.estado();

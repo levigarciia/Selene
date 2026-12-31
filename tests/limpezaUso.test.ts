@@ -9,7 +9,7 @@ import { reunirRegistrosUso } from '../shared/estatisticas';
 import { montarPainelEstatisticas } from '../shared/painelEstatisticas';
 import { Persistencia } from '../electron/services/persistencia';
 
-test('limpeza remove entradas legadas sem perder custos, saída ou novas medições e impede sua restauração', async () => {
+test('limpeza remove entradas legadas sem perder saída ou novas medições e impede sua restauração', async () => {
     const agora = new Date().toISOString();
     const desempenhoAntigo = {
         tokensEntrada: 7675755,
@@ -61,8 +61,6 @@ test('limpeza remove entradas legadas sem perder custos, saída ou novas mediç�
             {
                 ...desempenhoAntigo,
                 tokensEntrada: 582,
-                custoUsd: 0.003,
-                provedor: 'openrouter',
                 mensagemId: randomUUID(),
                 conversaId: randomUUID(),
                 modo: 'chat',
@@ -88,7 +86,6 @@ test('limpeza remove entradas legadas sem perder custos, saída ou novas mediç�
     const painel = montarPainelEstatisticas(dados.registrosUso, 'total');
     expect(painel.tokensEntrada).toBe(110);
     expect(painel.tokensGerados).toBe(310);
-    expect(painel.custoUsd).toBe(0.003);
     expect(painel.tokensEntradaSemMedicaoCache).toBe(50);
     expect(descartarEntradasLegadas(dados)).toEqual({ registros: 0, tokens: 0 });
     dados.conversas[0]!.mensagens[0]!.desempenho = desempenhoAntigo;

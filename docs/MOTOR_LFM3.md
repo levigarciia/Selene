@@ -35,8 +35,6 @@ dispositivo. Trocar de conversa, modelo ou modo descarta a gravação em andamen
 O aplicativo permite somente captura de áudio pela interface principal. Câmera e páginas externas continuam recusadas.
 Sem texto digitado, a mensagem pede uma resposta ao pedido falado, em vez de descrever anexos genéricos.
 Uma instrução digitada, como um pedido de transcrição, é preservada.
-No OpenRouter, o modelo precisa declarar áudio entre as modalidades de entrada; cadastros antigos
-precisam ser atualizados pelo catálogo para receber essa informação.
 
 Validação real: `bun scripts/testarDesktop.ts scripts/validarAudio.ts`, com um áudio em
 `artifacts/audio/voz.wav` (ou no caminho definido por `SELENE_TESTE_AUDIO`) dizendo em inglês que
@@ -81,8 +79,19 @@ dos componentes reconhecidos em vez de repetir o código OpenUI. O histórico sa
 Uma segunda ocorrência encerra com erro explícito. A detecção inclui cópias OpenUI entre turnos e três parágrafos
 longos semelhantes. É uma heurística conservadora, não uma garantia de qualidade das respostas.
 
-As instruções com exemplos OpenUI são incluídas no Chat quando o pedido atual menciona uma interface,
-respeitando recusas explícitas como não quero interfaces ou sem gráficos.
+As instruções com exemplos OpenUI são incluídas no Chat quando o pedido atual menciona uma interface ou retoma
+um pedido recente com uma continuação curta, como “Ent usa”, respeitando recusas explícitas.
+A disponibilidade da renderização local é informada mesmo nos turnos sem exemplos.
+O catálogo de componentes também permanece disponível. Pedidos curtos por mais exemplos consideram
+a última resposta OpenUI, sem exigir que o usuário repita o nome da integração.
+
+A biblioteca visual atual é a oficial `@openuidev/react-ui`. O catálogo é exportado para
+`shared/openui.spec.json` durante o build. O backend seleciona assinaturas relevantes ao pedido,
+normaliza variações conhecidas de argumentos e valida a resposta com o parser oficial.
+Há uma única tentativa de recuperação para interfaces inválidas. A normalização preserva os valores
+de texto e tabelas; componentes desconhecidos continuam sendo rejeitados.
+`bun scripts/validarGeracaoOpenUI.ts` usa o motor já carregado, sem importar conversas pessoais.
+`bun run test:openui` verifica a renderização e o envio de formulários em uma janela Electron isolada.
 Pedidos isolados e explícitos para parar são atendidos pelo aplicativo, sem carregar pesos nem chamar o modelo.
 Perguntas, citações e pedidos como criar um botão para parar continuam sendo enviados ao modelo.
 

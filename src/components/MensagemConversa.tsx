@@ -1,4 +1,3 @@
-import { formatarCusto } from '../../shared/openrouter';
 import { TextoAtividade } from './TextoAtividade';
 import {
     ArrowsClockwiseIcon,
@@ -19,6 +18,7 @@ import { NavegadorConversa } from './NavegadorConversa';
 import type { PreviaNavegador } from '../../shared/web';
 import { AlteracoesTurno } from './AlteracoesTurno';
 import { RestaurarTurno } from './RestaurarTurno';
+import { separarBlocosOpenUI } from '../../shared/blocosOpenUI';
 
 const InterfaceOpenUI = lazy(() => import('./InterfaceOpenUI'));
 
@@ -27,13 +27,13 @@ const TextoMarkdown = lazy(() => import('./TextoMarkdown'));
 function Texto({ texto, openui = false, gerando = false, enviar }: {
     texto: string; openui?: boolean; gerando?: boolean; enviar?: (texto: string) => void;
 }) {
-    if (openui && texto.includes('```openui')) {
-        const partes = texto.split(/```openui\s*([\s\S]*?)(?:```|$)/g);
-        return <>{partes.map((parte, indice) => indice % 2
-            ? <Suspense key={indice} fallback={<pre>{parte}</pre>}>
-                <InterfaceOpenUI codigo={parte} gerando={gerando && indice === partes.length - 2} enviar={enviar} />
+    const partes = openui ? separarBlocosOpenUI(texto) : [];
+    if (partes.some((parte) => parte.tipo === 'interface')) {
+        return <>{partes.map((parte, indice) => parte.tipo === 'interface'
+            ? <Suspense key={indice} fallback={<p role="status">Preparando interface…</p>}>
+                <InterfaceOpenUI codigo={parte.conteudo} gerando={gerando && parte.aberto} enviar={enviar} />
             </Suspense>
-            : <Texto key={indice} texto={parte} />)}</>;
+            : <Texto key={indice} texto={parte.conteudo} />)}</>;
     }
     if (!texto.trim()) return null;
     return (
@@ -386,7 +386,7 @@ export const MensagemConversa = memo(function MensagemConversa({
                     </span>
                 )}
                 {mensagem.papel === 'assistant' &&
-                    (!!tokens || mensagem.provedor === 'openrouter' || podeOuvir ||
+                    (!!tokens || podeOuvir ||
                         (modo === 'chat' && regerar && !gerando)) && (
                         <div
                             data-ui="velocidade-mensagem"
@@ -396,7 +396,7 @@ export const MensagemConversa = memo(function MensagemConversa({
                                 'focus-within:opacity-100 focus-within:pointer-events-auto',
                             ].join(' ')}
                         >
-                            {(!!tokens || mensagem.provedor === 'openrouter') && (
+                            {(!!tokens) && (
                                 <button
                                     data-ui="botao-icone botao-icone-tokens"
                                     className={[
@@ -457,14 +457,6 @@ export const MensagemConversa = memo(function MensagemConversa({
                                 >
                                     {falando ? <StopIcon size={14} /> : <SpeakerHighIcon size={14} />}
                                 </button>
-                            )}
-                            {mostrarTokens && mensagem.provedor === 'openrouter' && (
-                                <span role="tooltip">
-                                    OpenRouter:{' '}
-                                    {mensagem.custoUsd === undefined
-                                        ? 'Custo não informado'
-                                        : formatarCusto(mensagem.custoUsd)}
-                                </span>
                             )}
                             {mostrarTokens && !!tokens && (
                                 <span role="tooltip">

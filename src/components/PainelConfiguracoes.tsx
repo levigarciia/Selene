@@ -125,7 +125,7 @@ export function Alternar({
     );
 }
 
-/** Indicador de estado usado em provedores e no motor. */
+/** Indicador de estado do motor local. */
 export function Ponto({ tom }: { tom: 'ok' | 'neutro' | 'erro' }) {
     return (
         <span

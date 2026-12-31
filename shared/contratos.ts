@@ -2,8 +2,6 @@ import { z } from 'zod';
 import type { EstadoAtualizacao } from './atualizacoes';
 import { esquemaIconeProjeto, type IconeDeProjeto } from './iconesProjetos';
 import { esquemaProjetoChat, type ProjetoChat, type EdicaoProjetoChat } from './projetosChat';
-import { esquemaNovoModeloAssinatura } from './assinaturas';
-import { esquemaModeloAssinatura, esquemaProvedorAssinatura, esquemaEsforcoAssinatura } from './assinaturas';
 import { esquemaMemoria } from './memoria';
 import { esquemaScriptProjeto, type EventoTerminal } from './repositorio';
 import type * as Repositorio from './repositorio';
@@ -13,11 +11,7 @@ import { esquemaItemGitHubNoChat } from './abrirItemGitHub';
 import { esquemaEconomiaTokens, esquemaEnvioEconomia } from './economiaTokens';
 import { esquemaAlteracoesTurno } from './alteracoesTurno';
 import { esquemaVinculoSubagente } from './subagentes';
-import { esquemaVinculoChatGpt } from './chatgptWeb';
 
-/** Esforços aceitos pelo OpenRouter, do mais leve ao mais intenso. */
-export const esforcosOpenRouter = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
-export type EsforcoOpenRouter = (typeof esforcosOpenRouter)[number];
 /** Níveis que a Selene guarda por conversa. Os locais usam os quatro primeiros. */
 export const niveisRaciocinioTodos = [
     'desativado', 'baixo', 'medio', 'alto', 'xhigh', 'max', 'minimo', 'ultra',
@@ -35,7 +29,6 @@ export const esquemaConfiguracao = z.object({
     maxTokens: z.number().int().min(64).max(32768).default(2048),
     instrucao: z.string().max(20000).default('Responda em português brasileiro. Seja claro e preciso.'),
     memoria: z.boolean().default(true),
-    extracaoMemoria: z.boolean().default(true),
 });
 export const esquemaPerfilModelo = esquemaConfiguracao
     .pick({
@@ -51,30 +44,10 @@ export const esquemaModelo = z.object({
     id: z.string().min(1),
     nome: z.string().min(1),
     caminho: z.string().min(1),
-    openrouter: z
-        .object({
-            id: z.string().min(1).max(200),
-            contexto: z.number().int().positive(),
-            maxTokens: z.number().int().positive().optional(),
-            imagens: z.boolean(),
-            audio: z.boolean().optional(),
-            ferramentas: z.boolean(),
-            raciocinio: z.boolean(),
-            esforcos: z.array(z.enum(esforcosOpenRouter)).optional(),
-        })
-        .optional(),
     tamanho: z.number().nonnegative(),
     catalogoId: z.string().max(120).optional(),
-    chatgptWeb: z.literal(true).optional(),
     projetorVisual: z.any().optional(),
     perfil: esquemaPerfilModelo.optional(),
-    assinatura: z
-        .object({
-            provedor: esquemaProvedorAssinatura,
-            id: esquemaModeloAssinatura,
-            esforcos: z.array(esquemaEsforcoAssinatura).optional(),
-        })
-        .optional(),
 });
 export const esquemaAcao = z.object({
     id: z.string(),
@@ -104,8 +77,6 @@ export const esquemaMedicaoModelo = esquemaDesempenho.extend({
 export type MedicaoModelo = z.infer<typeof esquemaMedicaoModelo>;
 export const esquemaRegistroUso = esquemaDesempenho.extend({
     medicoesModelo: z.array(esquemaMedicaoModelo).optional(),
-    custoUsd: z.number().nonnegative().optional(),
-    provedor: z.literal('openrouter').optional(),
     mensagemId: z.string().uuid(),
     conversaId: z.string().uuid(),
     modo: z.enum(['chat', 'code']),
@@ -159,8 +130,6 @@ export const esquemaMensagem = z.object({
     concluidoEm: z.string().optional(),
     desempenho: esquemaDesempenho.optional(),
     medicoesModelo: z.array(esquemaMedicaoModelo).optional(),
-    custoUsd: z.number().nonnegative().optional(),
-    provedor: z.literal('openrouter').optional(),
     modeloUsoId: z.string().uuid().optional(),
     imagens: z.array(esquemaImagem).optional(),
     blocoEconomia: z.string().max(4000).optional(),
@@ -179,7 +148,6 @@ export const esquemaConversa = z.object({
     projeto: z.string().nullable().default(null),
     projetoId: z.string().uuid().nullable().optional(),
     projetoChatId: z.string().uuid().nullable().optional(),
-    chatgptWeb: esquemaVinculoChatGpt.optional(),
     rascunho: z.string().max(30000).optional(),
     anexosRascunho: z.number().int().min(0).optional(),
     pastaTrabalho: z.string().min(1).optional(),
@@ -212,11 +180,6 @@ export const esquemaConversa = z.object({
             criadoEm: z.string(),
         })
         .optional(),
-    sessaoAssinatura: z.object({
-        id: z.string().min(1).max(200),
-        chave: z.string().min(1).max(100),
-        ateMensagemId: z.string().uuid().optional(),
-    }).optional(),
 });
 export const esquemaProjeto = z.object({
     id: z.string().uuid(),
@@ -290,12 +253,10 @@ export type DownloadModelo = {
     erro?: string;
 };
 export type Estado = Dados & {
-    openrouterConfigurado?: boolean;
     atualizacao?: EstadoAtualizacao;
     motor: EstadoMotor;
     conversaEmExecucao: string | null;
     rtkDisponivel?: boolean;
-    subagentesEmExecucao?: string[];
     downloads: DownloadModelo[];
 };
 export type Evento =
@@ -323,27 +284,12 @@ export const esquemaAlteracao = z
     .partial();
 
 export interface PonteSelene {
-    cadastrarChatGptWeb(): Promise<Resultado<Modelo>>;
-    abrirChatGptWeb(conversaId?: string): Promise<Resultado<void>>;
-    confirmarRevisaoChatGpt(conversaId: string): Promise<Resultado<void>>;
+    abrirUrlExterna?(url: string): Promise<Resultado<void>>;
     acessoWeb(): Promise<Resultado<import('./acessoWeb').EstadoAcessoWeb>>;
     configurarAcessoWeb(
         configuracao: import('./acessoWeb').EntradaConfiguracaoWeb,
     ): Promise<Resultado<import('./acessoWeb').EstadoAcessoWeb>>;
     renovarChaveWeb(): Promise<Resultado<import('./acessoWeb').EstadoAcessoWeb>>;
-    configurarOpenRouter(chave: string): Promise<Resultado<void>>;
-    adicionarModeloAssinatura(entrada: z.infer<typeof esquemaNovoModeloAssinatura>): Promise<Resultado<Modelo>>;
-    verificarAssinaturas(): Promise<Resultado<Record<import('./assinaturas').ProvedorAssinatura, import('./assinaturas').EstadoAssinatura>>>;
-    modelosAssinatura(): Promise<Resultado<import('./assinaturas').ModelosAssinatura>>;
-    limitesAssinaturas(): Promise<
-        Resultado<Record<import('./assinaturas').ProvedorAssinatura, import('./limites').LimitesAssinatura>>
-    >;
-    catalogoOpenRouter(
-        atualizar?: boolean,
-        ordenacao?: import('./openrouter').OrdenacaoOpenRouter,
-    ): Promise<Resultado<import('./openrouter').ModeloOpenRouter[]>>;
-    saldoOpenRouter(): Promise<Resultado<import('./openrouter').SaldoOpenRouter>>;
-    cadastrarModeloOpenRouter(id: string): Promise<Resultado<Modelo>>;
     previasNavegador(): Promise<Resultado<import('./web').PreviaNavegador[]>>;
     previasComputador(): Promise<Resultado<import('./computador').PreviaComputador[]>>;
     pararComputador(conversaId: string): Promise<Resultado<void>>;

@@ -20,15 +20,8 @@ await writeFile(
                 {
                     id: modeloId,
                     nome: 'Modelo de teste',
-                    caminho: 'openrouter:teste',
-                    tamanho: 0,
-                    openrouter: {
-                        id: 'teste/code',
-                        contexto: 32768,
-                        imagens: false,
-                        ferramentas: true,
-                        raciocinio: false,
-                    },
+                    caminho: 'teste.gguf',
+                    tamanho: 1234,
                 },
             ],
             conversas: [
@@ -63,7 +56,7 @@ delete ambiente.ELECTRON_RUN_AS_NODE;
 delete ambiente.SELENE_VITE_URL;
 const app = await electron.launch({
     executablePath: resolve('node_modules/electron/dist/electron.exe'),
-    args: ['.'],
+    args: ['artifacts/simulado.cjs'],
     env: ambiente,
 });
 try {
@@ -78,7 +71,7 @@ try {
         controle.enviosTeste = { corpos: [] };
         const original = globalThis.fetch;
         globalThis.fetch = Object.assign(async (entrada: RequestInfo | URL, opcoes?: RequestInit) => {
-            if (String(entrada) !== 'https://openrouter.ai/api/v1/chat/completions') return original(entrada, opcoes);
+            if (String(entrada) !== 'http://127.0.0.1:1/teste') return original(entrada, opcoes);
             const corpo = JSON.parse(String(opcoes?.body));
             controle.enviosTeste.corpos.push(corpo);
             await new Promise<void>((resolver, rejeitar) => {
@@ -99,7 +92,6 @@ try {
             return new Response(`data: ${JSON.stringify(evento)}\n\ndata: [DONE]\n\n`);
         }, original);
     });
-    assert((await pagina.evaluate(() => window.selene!.configurarOpenRouter('chave-ficticia-teste'))).ok);
     await pagina.getByRole('button', { name: 'Code', exact: true }).click();
     await pagina.getByRole('button', { name: 'Envios Code', exact: true }).click();
     const mensagem = pagina.getByRole('textbox', { name: 'Mensagem', exact: true });

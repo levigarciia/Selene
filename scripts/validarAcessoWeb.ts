@@ -34,14 +34,7 @@ await writeFile(
                     id: modeloId,
                     nome: 'Modelo de teste',
                     caminho: 'teste/modelo',
-                    tamanho: 0,
-                    openrouter: {
-                        id: 'teste/modelo',
-                        contexto: 65536,
-                        imagens: true,
-                        ferramentas: true,
-                        raciocinio: true,
-                    },
+                    tamanho: 1234,
                 },
             ],
             projetos: [
@@ -83,7 +76,7 @@ delete ambiente.ELECTRON_RUN_AS_NODE;
 delete ambiente.SELENE_VITE_URL;
 const app = await electron.launch({
     executablePath: resolve('node_modules/electron/dist/electron.exe'),
-    args: ['.'],
+    args: ['artifacts/simulado.cjs'],
     env: ambiente,
 });
 const navegador = await chromium.launch({ headless: true });
@@ -95,7 +88,7 @@ try {
         const original = globalThis.fetch;
         globalThis.fetch = Object.assign(
             async (entrada: RequestInfo | URL, opcoes?: RequestInit) => {
-                if (String(entrada) !== 'https://openrouter.ai/api/v1/chat/completions')
+                if (String(entrada) !== 'http://127.0.0.1:1/teste')
                     return original(entrada, opcoes);
                 const corpo = JSON.parse(String(opcoes?.body));
                 const criarArquivo = corpo.messages.some(
@@ -133,7 +126,6 @@ try {
             { preconnect: original.preconnect },
         );
     });
-    assert((await desktop.evaluate(() => window.selene!.configurarOpenRouter('chave-ficticia-web'))).ok);
     await desktop.getByRole('button', { name: 'Configurações', exact: true }).click();
     await desktop.getByRole('button', { name: 'Acesso web', exact: true }).click();
     await desktop.getByLabel('Porta', { exact: true }).fill(String(porta));

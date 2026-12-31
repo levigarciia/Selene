@@ -609,7 +609,7 @@ export function Aplicativo() {
                     <TelaGitHub estado={estado} ponte={ponte} abrirConversa={selecionar} />
                 )}
                 {estatisticasAbertas && (
-                    <Estatisticas estado={estado} ponte={ponte} fechar={() => definirEstatisticasAbertas(false)} />
+                    <Estatisticas estado={estado} fechar={() => definirEstatisticasAbertas(false)} />
                 )}
                 {!estatisticasAbertas && projetoChatAbertoId !== null && (
                     <TelaProjetoChat

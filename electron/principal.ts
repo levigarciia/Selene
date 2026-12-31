@@ -27,18 +27,11 @@ import { Persistencia } from './services/persistencia';
 import { MotorLocal } from './services/motor';
 import type { Agente } from './services/agente';
 import { criarAgente, type ContextoAgentes } from './services/fabricaAgentes';
-import { ServidorMcp } from './services/servidorMcp';
-import { Subagentes } from './services/subagentes';
-import { ChatGptWeb } from './services/chatgptWeb';
-import { ConversaChatGpt } from './services/conversaChatGpt';
+import { execFile } from 'node:child_process';
 import { Checkpoints } from './services/checkpoints';
-import { provedoresAssinatura, type ProvedorAssinatura } from '../shared/assinaturas';
 import { excluirAlteracoesConversa, lerPatchTurno } from './services/alteracoesTurno';
 import { EnviosCode } from './services/enviosCode';
-import { OpenRouter } from './services/openrouter';
 import { Memorias } from './services/memorias';
-import { modeloExtracaoMemoria } from '../shared/memoria';
-import { esforcosDoProvedor, esquemaOrdenacaoOpenRouter, nomeModeloOpenRouter } from '../shared/openrouter';
 import { Navegador } from './services/navegador';
 import { Computador } from './services/computador';
 import { obterPedidoParaRegerarChat, prepararReenvioChat } from './services/reenvioChat';
@@ -58,13 +51,6 @@ import { Operacoes } from './services/operacoes';
 import { AcessoWeb } from './services/acessoWeb';
 import { esquemaConfiguracaoWeb } from '../shared/acessoWeb';
 import { exportarMarkdown } from '../shared/exportacao';
-import {
-    listarModelosAssinatura,
-    localizarExecutavel,
-    verificarAssinatura,
-} from './services/assinaturas';
-import { esquemaNovoModeloAssinatura } from '../shared/assinaturas';
-import { consultarLimites } from './services/limitesAssinatura';
 import { Terminais } from './services/terminais';
 import {
     criarBranch,
@@ -92,8 +78,6 @@ import {
 app.setName('Selene');
 app.setPath('userData', join(app.getPath('appData'), 'Selene'));
 const pastaTeste = process.env.SELENE_TESTE_DADOS;
-/** Janela usada pela Selene para compactar o histórico enviado às inscrições, que não informam o limite real. */
-const contextoAssinatura = 200_000;
 if (pastaTeste && process.env.SELENE_TESTE === '1') app.setPath('userData', pastaTeste);
 const instanciaPrincipal = app.requestSingleInstanceLock();
 if (!instanciaPrincipal) app.quit();
@@ -108,7 +92,6 @@ let persistencia: Persistencia;
 let motor: MotorLocal;
 let agente: Agente;
 let enviosCode: EnviosCode;
-let openrouter: OpenRouter;
 let memorias: Memorias;
 let navegador: Navegador;
 let computador: Computador;
@@ -116,13 +99,7 @@ let downloads: DownloadsModelos;
 let anexos: AnexosImagens;
 let atualizacoes: Atualizacoes;
 let acessoWeb: AcessoWeb;
-let servidorMcp: ServidorMcp;
-let subagentes: Subagentes;
-let chatgptWeb: ChatGptWeb;
-let conversaChatGpt: ConversaChatGpt;
 let contextoAgentes: ContextoAgentes;
-const agentesFilhos = new Set<Agente>();
-let entregarAoPai: (paiId: string, texto: string) => Promise<void> = async () => undefined;
 const operacoes = new Operacoes();
 const terminais = new Terminais((evento) => {
     if (janela && !janela.isDestroyed()) janela.webContents.send('selene:evento', evento);
@@ -142,10 +119,8 @@ function estado(): Estado {
     return structuredClone({
         ...persistencia.dados,
         motor: motor.estado,
-        openrouterConfigurado: openrouter?.configurado ?? false,
-        conversaEmExecucao: agente?.conversaId ?? conversaChatGpt?.conversaId ?? null,
+        conversaEmExecucao: agente?.conversaId ?? null,
         rtkDisponivel,
-        subagentesEmExecucao: subagentes?.emExecucao() ?? [],
         downloads: downloads?.estadosAtuais ?? [],
         atualizacao: atualizacoes?.estado,
     });
@@ -237,7 +212,7 @@ function registrarRepositorio(): void {
         if (conversa.modo !== 'code' || !conversa.mensagens.some((item) => item.id === mensagemId && item.checkpoint)) {
             throw new Error('Checkpoint não pertence a esta conversa Code.');
         }
-        if (agente.conversaId || [...agentesFilhos].some((item) => item.conversaId)) {
+        if (agente.conversaId) {
             throw new Error('Encerre as tarefas antes de restaurar arquivos.');
         }
         return new Checkpoints(join(pastaAlteracoes(), 'checkpoints'));
@@ -252,7 +227,6 @@ function registrarRepositorio(): void {
             try {
             await checkpoints.restaurar(id, mensagemId, token);
             const conversa = conversaPorId(id);
-            delete conversa.sessaoAssinatura;
             const mensagem = conversa.mensagens.find((item) => item.id === mensagemId)!;
             mensagem.checkpoint = false;
             mensagem.checkpointRestaurado = true;
@@ -378,6 +352,13 @@ function registrarRepositorio(): void {
         if (new URL(url).origin !== 'https://github.com') throw new Error('Endereço do GitHub inválido.');
         await shell.openExternal(url);
     });
+    registrarDesktop('abrirUrlExterna', z.tuple([z.string().url().max(2000)]), async ([endereco]) => {
+        const url = new URL(endereco);
+        if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+            throw new Error('Endereço externo inválido.');
+        }
+        await shell.openExternal(url.href);
+    });
     registrarDesktop('vincularPullRequest', z.tuple([uuid, esquemaUrlPullRequest]), async ([id, url]) => {
         const conversa = conversaPorId(id);
         if (conversa.modo !== 'code') throw new Error('Pull requests pertencem às conversas Code.');
@@ -429,9 +410,7 @@ function conversaPorId(id: string) {
 
 function exigirLivre(id?: string): void {
     if (restauracaoAtiva) throw new Error('Aguarde a restauração dos arquivos.');
-    const filhas = subagentes?.emExecucao() ?? [];
-    const ocupada = id ? agente.conversaId === id || conversaChatGpt?.conversaId === id || filhas.includes(id)
-        : !!agente.conversaId || !!conversaChatGpt?.conversaId;
+    const ocupada = id ? agente.conversaId === id : !!agente.conversaId;
     if (ocupada) throw new Error('Interrompa a tarefa antes de alterar esta configuração.');
 }
 
@@ -462,83 +441,6 @@ async function excluirConversas(ids: string[]): Promise<void> {
     }
     await anexos.excluirSemReferencia(idsImagens);
     await Promise.allSettled(ids.map((id) => excluirAlteracoesConversa(pastaAlteracoes(), id)));
-}
-
-async function idsCatalogoOpenRouter(): Promise<string[]> {
-    return (await openrouter.modelos()).map((modelo) => modelo.id);
-}
-
-/**
- * Devolve o modelo cadastrado da inscrição, cadastrando-o se preciso. Sem `id`, usa o primeiro modelo que o
- * provedor anuncia; um `id` fora da lista do provedor é recusado.
- */
-async function cadastrarModeloAssinatura(provedor: ProvedorAssinatura, id?: string, nome?: string): Promise<Modelo> {
-    const anunciados = (await listarModelosAssinatura(idsCatalogoOpenRouter))[provedor];
-    const anunciado = id ? anunciados.find((modelo) => modelo.id === id) : anunciados[0];
-    if (!anunciado) throw new Error('Modelo de assinatura desconhecido.');
-    const existente = persistencia.dados.modelos.find(
-        (modelo) => modelo.assinatura?.provedor === provedor && modelo.assinatura.id === anunciado.id,
-    );
-    if (existente?.assinatura) {
-        existente.assinatura.esforcos = anunciado.esforcos;
-        await salvar();
-        return existente;
-    }
-    const modelo: Modelo = {
-        id: randomUUID(),
-        nome: nome ?? anunciado.nome,
-        caminho: `${provedor}:${anunciado.id}`,
-        tamanho: 0,
-        assinatura: { provedor, id: anunciado.id, esforcos: anunciado.esforcos },
-    };
-    persistencia.dados.modelos.push(modelo);
-    try {
-        await salvar();
-    } catch (erro) {
-        persistencia.dados.modelos = persistencia.dados.modelos.filter((item) => item.id !== modelo.id);
-        throw erro;
-    }
-    return modelo;
-}
-
-/** Executa uma conversa filha com um agente próprio, em paralelo ao agente principal. */
-async function executarConversaFilha(conversa: Conversa, texto: string, sinal: AbortSignal): Promise<void> {
-    if (restauracaoAtiva) throw new Error('Aguarde a restauração dos arquivos.');
-    if (sinal.aborted) return;
-    const modelo = persistencia.dados.modelos.find((item) => item.id === conversa.modeloId);
-    if (!modelo?.assinatura) throw new Error('Subagentes exigem um modelo de inscrição.');
-    const filho = criarAgente(contextoAgentes, false);
-    agentesFilhos.add(filho);
-    const abortar = () => filho.cancelar();
-    sinal.addEventListener('abort', abortar, { once: true });
-    try {
-        const configuracao = configuracaoParaModelo(persistencia.dados.configuracao, modelo);
-        const execucao = filho.executar(conversa, texto, configuracao, [], modelo, undefined, {
-            ligandoModelo: false,
-            executar: async () => ({ ...configuracao, contexto: contextoAssinatura }),
-        });
-        if (sinal.aborted) filho.cancelar();
-        await execucao;
-    } finally {
-        sinal.removeEventListener('abort', abortar);
-        agentesFilhos.delete(filho);
-    }
-}
-
-/** Provedores de inscrição prontos para receber subagentes, com os modelos que anunciam. */
-async function capacidadesSubagentes() {
-    const modelos = await listarModelosAssinatura(idsCatalogoOpenRouter);
-    return Promise.all(
-        provedoresAssinatura.map(async (provedor) => {
-            const estado = await verificarAssinatura(provedor);
-            return {
-                provedor,
-                disponivel: estado.estado === 'pronto',
-                ...(estado.estado === 'pronto' ? {} : { motivo: estado.mensagem }),
-                modelos: modelos[provedor],
-            };
-        }),
-    );
 }
 
 function pastaAlteracoes(): string {
@@ -573,39 +475,11 @@ async function registrarDownload(item: ModeloCatalogo, caminho: string): Promise
 async function carregarModelo(id: string): Promise<void> {
     const modelo = persistencia.dados.modelos.find((item) => item.id === id);
     if (!modelo) throw new Error('Modelo não encontrado.');
-    if (modelo.openrouter || modelo.assinatura || modelo.chatgptWeb) {
-        throw new Error('Modelo remoto não pode ser carregado no motor local.');
-    }
     const configuracao = configuracaoParaModelo(persistencia.dados.configuracao, modelo);
     await motor.carregar(modelo, configuracao);
 }
 
 function registrarOperacoes(): void {
-    registrarDesktop('cadastrarChatGptWeb', z.tuple([]), async () => {
-        exigirLivre();
-        const existente = persistencia.dados.modelos.find((modelo) => modelo.chatgptWeb);
-        if (existente) return existente;
-        const modelo: Modelo = {
-            id: randomUUID(), nome: 'ChatGPT', caminho: 'chatgpt:web', tamanho: 0, chatgptWeb: true,
-        };
-        persistencia.dados.modelos.push(modelo);
-        await salvar();
-        return modelo;
-    });
-    registrarDesktop('abrirChatGptWeb', z.tuple([uuid.optional()]), ([id]) => {
-        const conversa = id ? conversaPorId(id) : undefined;
-        if (conversa && conversa.modo !== 'chat') throw new Error('ChatGPT pelo site pertence ao Chat.');
-        return chatgptWeb.abrir(conversa?.chatgptWeb?.url);
-    });
-    registrarDesktop('confirmarRevisaoChatGpt', z.tuple([uuid]), async ([id]) => {
-        exigirLivre(id);
-        const conversa = conversaPorId(id);
-        if (conversa.modo !== 'chat' || !conversa.chatgptWeb?.envioIncerto) {
-            throw new Error('Não há envio incerto para revisar nesta conversa.');
-        }
-        conversa.chatgptWeb.envioIncerto = false;
-        await salvar();
-    });
     registrar('acessoWeb', z.tuple([]), () => acessoWeb.estado);
     registrar('configurarAcessoWeb', z.tuple([esquemaConfiguracaoWeb]), ([configuracao]) =>
         acessoWeb.configurar(configuracao),
@@ -645,66 +519,6 @@ function registrarOperacoes(): void {
     });
     const vazio = z.tuple([]);
     registrar('estado', vazio, estado);
-    registrar(
-        'configurarOpenRouter',
-        z.tuple([
-            z
-                .string()
-                .trim()
-                .max(500)
-                .refine((chave) => !/[\r\n]/.test(chave), 'Chave inválida.'),
-        ]),
-        async ([chave]) => {
-            exigirLivre();
-            await openrouter.configurar(chave);
-            publicarEstado();
-        },
-    );
-    registrar('verificarAssinaturas', vazio, async () => {
-        const [chatgpt, claude] = await Promise.all([
-            verificarAssinatura('chatgpt'),
-            verificarAssinatura('claude'),
-        ]);
-        return { chatgpt, claude };
-    });
-    registrar('modelosAssinatura', vazio, () => listarModelosAssinatura(idsCatalogoOpenRouter));
-    registrar('limitesAssinaturas', vazio, async () => {
-        const [chatgpt, claude] = await Promise.all([consultarLimites('chatgpt'), consultarLimites('claude')]);
-        return { chatgpt, claude };
-    });
-    registrar('adicionarModeloAssinatura', z.tuple([esquemaNovoModeloAssinatura]), async ([entrada]) => {
-        exigirLivre();
-        return cadastrarModeloAssinatura(entrada.assinatura.provedor, entrada.assinatura.id, entrada.nome);
-    });
-    registrar('catalogoOpenRouter', z.tuple([z.boolean(), esquemaOrdenacaoOpenRouter]), ([atualizar, ordenacao]) =>
-        openrouter.modelos(atualizar, ordenacao),
-    );
-    registrar('saldoOpenRouter', z.tuple([]), () => openrouter.saldo());
-    registrar('cadastrarModeloOpenRouter', z.tuple([z.string().min(1).max(200)]), async ([id]) => {
-        const item = (await openrouter.modelos()).find((modelo) => modelo.id === id);
-        if (!item) throw new Error('Modelo ausente no catálogo OpenRouter.');
-        let modelo = persistencia.dados.modelos.find((modelo) => modelo.openrouter?.id === id);
-        const remoto = {
-            id: item.id,
-            contexto: item.context_length,
-            maxTokens: item.top_provider?.max_completion_tokens ?? undefined,
-            imagens: item.architecture.input_modalities.includes('image'),
-            audio: item.architecture.input_modalities.includes('audio'),
-            ferramentas: item.supported_parameters.includes('tools'),
-            raciocinio: item.supported_parameters.includes('reasoning'),
-            esforcos: esforcosDoProvedor(item.reasoning?.supported_efforts),
-        };
-        const nome = nomeModeloOpenRouter(item.name);
-        if (modelo) {
-            modelo.nome = nome;
-            modelo.openrouter = remoto;
-        } else {
-            modelo = { id: randomUUID(), nome, caminho: item.id, tamanho: 0, openrouter: remoto };
-            persistencia.dados.modelos.push(modelo);
-        }
-        await salvar();
-        return modelo;
-    });
     registrar('consultarHardware', vazio, () =>
         consultarHardware(join(app.getPath('userData'), 'runtime'), persistencia.dados.configuracao.backend),
     );
@@ -995,10 +809,7 @@ function registrarOperacoes(): void {
         downloads.cancelar(id);
     });
     registrar('favoritarModelo', z.tuple([z.string().min(1).max(240), z.boolean()]), async ([id, favorito]) => {
-        if (id.startsWith('openrouter:')) {
-            if (favorito && !(await openrouter.modelos()).some((modelo) => `openrouter:${modelo.id}` === id))
-                throw new Error('Modelo ausente no catálogo OpenRouter.');
-        } else itemCatalogo(id);
+        itemCatalogo(id);
         const favoritos = persistencia.dados.favoritosCatalogo.filter((atual) => atual !== id);
         persistencia.dados.favoritosCatalogo = favorito ? [...favoritos, id] : favoritos;
         await salvar();
@@ -1052,26 +863,8 @@ function registrarOperacoes(): void {
         }
         const modelo = persistencia.dados.modelos.find((item) => item.id === conversa.modeloId);
         if (!modelo) throw new Error('Modelo não encontrado.');
-        if (modelo.chatgptWeb) {
-            if (conversa.modo !== 'chat') throw new Error('ChatGPT pelo site está disponível somente no Chat.');
-            if (imagens.length) throw new Error('Use texto na Selene. Anexos podem ser enviados na janela do ChatGPT.');
-            if (!conversa.chatgptWeb?.url && preparada.mensagens.some((mensagem) => mensagem.imagens?.length)) {
-                throw new Error('Este histórico tem anexos. Abra uma conversa nova para usar o ChatGPT pelo site.');
-            }
-            if (mensagemId) throw new Error('Edite ou gere novamente a resposta na janela do ChatGPT.');
-            tarefa = conversaChatGpt.executar(conversa, texto).catch((erro: Error) => {
-                publicar({ tipo: 'erro', erro: erro.message });
-            }).finally(() => {
-                tarefa = null;
-                publicarEstado();
-            });
-            publicarEstado();
-            return;
-        }
         const configuracao = configuracaoParaModelo(persistencia.dados.configuracao, modelo);
         const precisaLigar =
-            !modelo.openrouter &&
-            !modelo.assinatura &&
             (motor.estado.fase !== 'pronto' ||
                 motor.estado.modeloId !== modelo.id ||
                 motor.precisaRecarregar(configuracao, modelo));
@@ -1095,18 +888,6 @@ function registrarOperacoes(): void {
                 envioId,
                 executar: async (sinal) => {
                     sinal.throwIfAborted();
-                    if (modelo.openrouter) {
-                        if (!openrouter.configurado) throw new Error('Configure a chave de API do OpenRouter.');
-                        if (possuiImagens && !modelo.openrouter.imagens)
-                            throw new Error('Este modelo OpenRouter não aceita imagens.');
-                        return {
-                            ...configuracao,
-                            contexto: modelo.openrouter.contexto,
-                            maxTokens: Math.min(configuracao.maxTokens, modelo.openrouter.maxTokens ?? 32768),
-                        };
-                    }
-                    // Inscrições rodam no próprio harness, que gerencia o contexto; o motor local não participa.
-                    if (modelo.assinatura) return { ...configuracao, contexto: contextoAssinatura };
                     if (precisaLigar || !motor.estado.contextoDisponivel) await carregarModelo(modelo.id);
                     sinal.throwIfAborted();
                     if (possuiImagens && !motor.estado.suportaImagens) {
@@ -1133,8 +914,6 @@ function registrarOperacoes(): void {
                 tarefa = null;
                 publicarEstado();
                 const resposta = [...conversa.mensagens].reverse().find((item) => item.papel === 'assistant');
-                if (resposta?.estado === 'concluida' && modelo.openrouter && openrouter.configurado)
-                    void memorias.extrair(conversa);
                 const proxima = conversa.enviosPendentes?.[0];
                 if (encerramentoAutorizado || resposta?.estado !== 'concluida' || !proxima) return;
                 try {
@@ -1146,14 +925,6 @@ function registrarOperacoes(): void {
         publicarEstado();
         await anexos.descartar(ids);
     }
-    entregarAoPai = async (paiId, texto) => {
-        const pai = conversaPorId(paiId);
-        const ativa = agente.conversaId === paiId || subagentes.emExecucao().includes(paiId);
-        await enviosCode.adicionar(pai, texto, ativa ? 'direcao' : 'fila', () => undefined);
-        if (ativa || agente.conversaId) return;
-        const envio = pai.enviosPendentes?.at(-1);
-        if (envio) await enviarMensagem(paiId, envio.texto, [], undefined, envio.id);
-    };
     registrar('enviar', z.tuple([uuid, z.string().trim().max(30000), z.array(uuid)]), ([id, texto, ids]) =>
         enviarMensagem(id, texto, ids),
     );
@@ -1200,14 +971,11 @@ function registrarOperacoes(): void {
         return enviarMensagem(id, pedido.texto, [], pedido.id);
     });
     registrar('cancelar', vazio, () => {
-        conversaChatGpt.cancelar();
         agente.cancelar();
-        subagentes.cancelarTodas();
         if (['instalando', 'carregando'].includes(motor.estado.fase)) motor.parar();
     });
     registrar('aprovar', z.tuple([z.string().min(1), z.boolean()]), ([id, aprovada]) => {
-        const responsavel = [...agentesFilhos].find((filho) => filho.temPendente(id)) ?? agente;
-        responsavel.aprovar(id, aprovada);
+        agente.aprovar(id, aprovada);
     });
     registrar('exportar', z.tuple([uuid]), async ([id]) => {
         const conversa = conversaPorId(id);
@@ -1275,16 +1043,6 @@ app.whenReady()
         if (!instanciaPrincipal) return;
         persistencia = new Persistencia(app.getPath('userData'));
         await persistencia.abrir();
-        const catalogoInscricoes = persistencia.dados.modelos.some((modelo) => modelo.assinatura)
-            ? await listarModelosAssinatura() : { chatgpt: [], claude: [] };
-        for (const modelo of persistencia.dados.modelos) {
-            if (!modelo.assinatura) continue;
-            const anunciado = catalogoInscricoes[modelo.assinatura.provedor]
-                .find((item) => item.id === modelo.assinatura!.id || item.aliases?.includes(modelo.assinatura!.id));
-            if (anunciado?.esforcos) modelo.assinatura.esforcos = anunciado.esforcos;
-        }
-        chatgptWeb = new ChatGptWeb();
-        conversaChatGpt = new ConversaChatGpt({ navegador: chatgptWeb, salvar, publicar: publicarEstado });
         if (persistencia.avisoRecuperacao) dialog.showErrorBox('Histórico recuperado', persistencia.avisoRecuperacao);
         anexos = new AnexosImagens(
             join(app.getPath('userData'), 'attachments'),
@@ -1307,35 +1065,11 @@ app.whenReady()
         await downloads.preparar(catalogoModelos);
         navegador = new Navegador((previa) => publicar({ tipo: 'navegador', previa }));
         computador = new Computador((previa) => publicar({ tipo: 'computador', previa }), urlInterface);
-        openrouter = new OpenRouter(app.getPath('userData'));
-        await openrouter.abrir();
         enviosCode = new EnviosCode(salvar);
         memorias = new Memorias({
             dados: () => persistencia.dados,
             salvar,
-            completarExtracao: (mensagens, sinal) =>
-                openrouter.completarTexto(modeloExtracaoMemoria, mensagens, sinal),
         });
-        subagentes = new Subagentes({
-            conversaPorId,
-            conversas: () => persistencia.dados.conversas,
-            assinaturaDoModelo: (id) => persistencia.dados.modelos.find((modelo) => modelo.id === id)?.assinatura,
-            criarConversa: async (conversa) => {
-                persistencia.dados.conversas.unshift(conversa);
-                await salvar();
-            },
-            obterModelo: async (provedor, id) => {
-                const verificacao = await verificarAssinatura(provedor);
-                if (verificacao.estado !== 'pronto') throw new Error(verificacao.mensagem);
-                return cadastrarModeloAssinatura(provedor, id);
-            },
-            executarConversa: executarConversaFilha,
-            capacidades: capacidadesSubagentes,
-            entregarAoPai: (paiId, texto) => entregarAoPai(paiId, texto),
-            publicarEstado,
-        });
-        servidorMcp = new ServidorMcp((servidor, escopo) => subagentes.registrarFerramentas(servidor, escopo));
-        await servidorMcp.abrir();
         contextoAgentes = {
             dados: () => persistencia.dados,
             salvar,
@@ -1345,15 +1079,13 @@ app.whenReady()
             enviosCode,
             web: navegador,
             computador: process.platform === 'win32' ? computador : undefined,
-            openrouter,
-            servidorMcp,
             pastaAlteracoes: pastaAlteracoes(),
             rtkDisponivel: () => rtkDisponivel,
             lerImagem: (id) => anexos.ler(id),
             completarLocal: (corpo, sinal) => motor.completar(corpo, sinal),
             contextoProjetoChat: (conversa) => contextoProjetoChat(persistencia.dados, conversa),
         };
-        agente = criarAgente(contextoAgentes, true);
+        agente = criarAgente(contextoAgentes);
         acessoWeb = new AcessoWeb(
             join(app.getPath('userData'), 'acessoWeb.json'),
             join(__dirname, '../dist'),
@@ -1369,12 +1101,7 @@ app.whenReady()
             publicarEstado,
             prepararEncerramento,
         );
-        void localizarExecutavel('rtk')
-            .then((caminho) => {
-                rtkDisponivel = !!caminho;
-                publicarEstado();
-            })
-            .catch(() => undefined);
+        execFile(process.platform === 'win32' ? 'where.exe' : 'which', ['rtk'], { timeout: 5000 }, (erro) => { rtkDisponivel = !erro; publicarEstado(); });
         await criarJanela();
         await acessoWeb.abrir();
         atualizacoes.iniciar();
@@ -1388,16 +1115,12 @@ async function prepararEncerramento(): Promise<void> {
     await acessoWeb?.encerrar();
     atualizacoes?.encerrar();
     agente?.cancelar();
-    conversaChatGpt?.cancelar();
-    subagentes?.cancelarTodas();
-    await servidorMcp?.fechar();
     navegador?.encerrar();
     computador?.encerrar();
     terminais.encerrar();
     motor?.parar();
     await downloads?.encerrar();
     await tarefa;
-    chatgptWeb?.encerrar();
     await persistencia.salvar();
 }
 

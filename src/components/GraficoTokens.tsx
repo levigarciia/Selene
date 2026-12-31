@@ -86,9 +86,7 @@ export function GraficoTokens({
                                 if (evento.key === 'Enter' || evento.key === ' ') definirSelecionado(indice);
                             }}
                         >
-                            <title>
-                                {nomeDia(ponto.dia)}: {numero.format(ponto.total)}
-                            </title>
+                            <title>{`${nomeDia(ponto.dia)}: ${numero.format(ponto.total)}`}</title>
                         </rect>
                     </g>
                 ))}

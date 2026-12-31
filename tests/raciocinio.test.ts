@@ -36,54 +36,11 @@ test('oferece somente níveis compatíveis e resolve a escolha ao trocar o model
     expect(resolverNivelRaciocinio(llama, 'alto')).toBe('desativado');
 });
 
-test('modelos de assinatura não expõem controle de raciocínio nem enviam parâmetros locais', () => {
-    const assinatura: Modelo = {
-        ...qwen,
-        catalogoId: undefined,
-        assinatura: { provedor: 'chatgpt', id: 'gpt-5.4' },
-    };
-    expect(niveisRaciocinio(assinatura)).toEqual([]);
-    expect(parametrosRaciocinio(assinatura, 'alto', 1024)).toEqual({});
-});
-
-test('mostra os esforços informados pelo OpenRouter e envia o valor exato', () => {
-    const remoto = (esforcos: NonNullable<Modelo['openrouter']>['esforcos']): Modelo => ({
-        ...qwen,
-        catalogoId: undefined,
-        caminho: 'openai/gpt-5',
-        openrouter: {
-            id: 'openai/gpt-5',
-            contexto: 8192,
-            imagens: false,
-            ferramentas: true,
-            raciocinio: true,
-            esforcos,
-        },
-    });
-    const gpt = remoto(['xhigh', 'high', 'medium', 'low', 'minimal']);
-    expect(niveisRaciocinio(gpt)).toEqual(['desativado', 'xhigh', 'alto', 'medio', 'baixo', 'minimo']);
-    expect(nomesRaciocinio.xhigh).toBe('Extra alto');
-    expect(parametrosRaciocinio(gpt, 'xhigh', 1000)).toEqual({ reasoning: { effort: 'xhigh' } });
-
-    const anthropic = remoto(['max', 'high', 'medium', 'low']);
-    expect(niveisRaciocinio(anthropic)).toContain('max');
-    expect(parametrosRaciocinio(anthropic, 'max', 1000)).toEqual({ reasoning: { effort: 'max' } });
-    expect(resolverNivelRaciocinio(anthropic, 'xhigh')).toBe('desativado');
-});
-
-test('segue a capacidade de raciocínio do catálogo local e do OpenRouter', () => {
+test('segue a capacidade de raciocínio do catálogo local', () => {
     const gemma4 = { ...qwen, catalogoId: 'gemma-4-12b-q4', nome: 'Gemma 4 12B' };
     const gemma3 = { ...qwen, catalogoId: 'gemma-3-1b-q4', nome: 'Gemma 3 1B' };
-    const remoto = (raciocinio: boolean): Modelo => ({
-        ...qwen,
-        catalogoId: undefined,
-        caminho: 'teste/remoto',
-        openrouter: { id: 'teste/remoto', contexto: 8192, imagens: false, ferramentas: true, raciocinio },
-    });
     expect(niveisRaciocinio(gemma4)).toEqual(['desativado', 'baixo', 'medio', 'alto']);
     expect(niveisRaciocinio(gemma3)).toEqual([]);
-    expect(niveisRaciocinio(remoto(true))).toContain('alto');
-    expect(niveisRaciocinio(remoto(false))).toEqual([]);
 });
 
 test('valida níveis na fronteira IPC e preserva conversas antigas', () => {
@@ -169,37 +126,4 @@ test('cancelar durante o raciocínio interrompe o envio e preserva o nível esco
     expect(conversa.mensagens.at(-1)?.estado).toBe('interrompida');
     expect(conversa.nivelRaciocinio).toBe('alto');
     expect(agente.conversaId).toBeNull();
-});
-
-test('esforço de assinatura respeita o catálogo e chega ao corpo enviado pelo agente', async () => {
-    const modelo: Modelo = {
-        ...qwen,
-        catalogoId: undefined,
-        assinatura: { provedor: 'chatgpt', id: 'gpt-teste', esforcos: ['low', 'high', 'ultra'] },
-    };
-    expect(niveisRaciocinio(modelo)).toEqual(['baixo', 'alto', 'ultra']);
-    expect(resolverNivelRaciocinio(modelo, 'medio')).toBe('baixo');
-    expect(parametrosRaciocinio(modelo, 'max', 1024)).toEqual({ reasoning_effort: 'low' });
-    const conversa = esquemaConversa.parse({
-        id: randomUUID(),
-        titulo: 'Esforço',
-        modo: 'code',
-        atualizadoEm: new Date().toISOString(),
-        modeloId: modelo.id,
-        nivelRaciocinio: 'ultra',
-    });
-    const agente = new Agente({
-        salvar: async () => {},
-        publicar: () => {},
-        completar: async (corpo) => {
-            expect(corpo).toHaveProperty('reasoning_effort', 'ultra');
-            expect(corpo).not.toHaveProperty('reasoning_budget_tokens');
-            return new Response(
-                'data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
-            );
-        },
-    });
-    await agente.executar(conversa, 'Responda OK', esquemaConfiguracao.parse({}), [], modelo);
-    expect(conversa.mensagens.at(-1)?.estado).toBe('concluida');
-    expect(conversa.nivelRaciocinio).toBe('ultra');
 });

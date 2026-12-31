@@ -1,8 +1,19 @@
 import { build } from 'esbuild';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, copyFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 
 await mkdir('artifacts', { recursive: true });
+if (/validar(AcessoWeb|EnviosCode|RecuperacaoDesktop)\.ts$/.test(process.argv[2] ?? '')) {
+    await copyFile('dist-electron/preload.cjs', 'artifacts/preload.cjs');
+    await build({
+        entryPoints: ['scripts/fixtures/desktopSimulado.ts'],
+        outfile: 'artifacts/simulado.cjs',
+        bundle: true,
+        platform: 'node',
+        format: 'cjs',
+        external: ['electron', 'electron-updater', 'node-pty'],
+    });
+}
 await build({
     entryPoints: [process.argv[2] ?? 'scripts/validarDesktop.ts'],
     outfile: 'artifacts/validarDesktop.mjs',

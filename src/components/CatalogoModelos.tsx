@@ -8,43 +8,29 @@ import {
     PlusIcon,
     StarIcon,
 } from '@phosphor-icons/react';
-import { catalogoModelos, encontrarModeloLocal, formatarTamanho, type FamiliaModelo } from '../../shared/catalogo';
-import type { Estado, Modelo, PonteSelene } from '../../shared/contratos';
-import { CatalogoAssinaturas } from './CatalogoAssinaturas';
-import { CatalogoChatGpt } from './CatalogoChatGpt';
-import { provedoresApresentacao, provedoresAssinatura } from '../../shared/assinaturas';
-import { nomeExibicaoModelo } from '../../shared/openrouter';
+import {
+    catalogoVisivel,
+    catalogoModelos,
+    encontrarModeloLocal,
+    formatarTamanho,
+    type FamiliaModelo,
+} from '../../shared/catalogo';
+import type { Estado, PonteSelene } from '../../shared/contratos';
 import type { Executar } from './Configuracoes';
 import { LinhaModeloCatalogo } from './LinhaModeloCatalogo';
-import { CatalogoOpenRouter } from './CatalogoOpenRouter';
 import { IconeModelo } from './IconeModelo';
-import { IconeModeloRemoto } from './IconeModeloRemoto';
 import type { HardwareLocal } from '../../shared/compatibilidadeModelo';
 import { configuracaoParaModelo } from '../../shared/configuracaoMotor';
 
 const familias: { id: FamiliaModelo; nome: string }[] = [
     { id: 'qwen', nome: 'Qwen' },
+    { id: 'ajax', nome: 'Ajax' },
     { id: 'llama', nome: 'Llama' },
     { id: 'gemma', nome: 'Gemma' },
     { id: 'deepseek', nome: 'DeepSeek' },
     { id: 'liquid', nome: 'Liquid AI' },
 ];
 
-type Aba = 'local' | 'openrouter' | 'inscricoes' | 'chatgpt';
-const abas: { id: Aba; nome: string }[] = [
-    { id: 'local', nome: 'Local' },
-    { id: 'openrouter', nome: 'OpenRouter' },
-    { id: 'inscricoes', nome: 'Inscrições' },
-    { id: 'chatgpt', nome: 'ChatGPT' },
-];
-
-/** Abre o catálogo na aba do provedor do modelo atual. */
-function abaDoModelo(modelo?: Modelo): Aba {
-    if (modelo?.chatgptWeb) return 'chatgpt';
-    if (modelo?.assinatura) return 'inscricoes';
-    if (modelo?.openrouter) return 'openrouter';
-    return 'local';
-}
 /** Oferece modelos prontos para download e permite selecionar arquivos já disponíveis na conversa. */
 export function CatalogoModelos({
     estado,
@@ -56,7 +42,6 @@ export function CatalogoModelos({
     definirAberto,
     embutido = false,
     hardware,
-    modo = 'code',
 }: {
     estado: Estado;
     ponte?: PonteSelene;
@@ -67,11 +52,9 @@ export function CatalogoModelos({
     definirAberto: (valor: boolean) => void;
     embutido?: boolean;
     hardware?: HardwareLocal;
-    modo?: 'chat' | 'code';
 }) {
     const idCatalogo = useId();
     const selecionado = estado.modelos.find((modelo) => modelo.id === modeloId);
-    const [provedor, definirProvedor] = useState<Aba>(() => abaDoModelo(selecionado));
     const [busca, definirBusca] = useState('');
     const [filtro, definirFiltro] = useState<string>('todos');
     const [somenteLocais, definirSomenteLocais] = useState(false);
@@ -84,7 +67,8 @@ export function CatalogoModelos({
     const ocupado = !!estado.conversaEmExecucao || ['carregando', 'instalando'].includes(estado.motor.fase);
     const baixando = estado.downloads.some((download) => ['baixando', 'verificando'].includes(download.fase));
     const termo = busca.trim().toLocaleLowerCase('pt-BR');
-    const itens = catalogoModelos
+    const disponiveis = catalogoVisivel(estado.modelos, estado.favoritosCatalogo);
+    const itens = disponiveis
         .filter((item) => {
             if (filtro === 'favoritos' && !estado.favoritosCatalogo.includes(item.id)) return false;
             if (filtro !== 'todos' && filtro !== 'favoritos' && item.familia !== filtro) return false;
@@ -94,14 +78,11 @@ export function CatalogoModelos({
         .sort(
             (primeiro, segundo) =>
                 Number(estado.favoritosCatalogo.includes(segundo.id)) -
-                Number(estado.favoritosCatalogo.includes(primeiro.id)) ||
-                Number(segundo.id.startsWith('ajax-')) - Number(primeiro.id.startsWith('ajax-')),
+                    Number(estado.favoritosCatalogo.includes(primeiro.id)) ||
+                Number(segundo.id === 'qwen3.5-4b-q4') - Number(primeiro.id === 'qwen3.5-4b-q4'),
         );
     const importados = estado.modelos.filter(
         (modelo) =>
-            !modelo.openrouter &&
-            !modelo.assinatura &&
-            !modelo.chatgptWeb &&
             !catalogoModelos.some((item) => encontrarModeloLocal(item, [modelo])) &&
             modelo.nome.toLocaleLowerCase('pt-BR').includes(termo),
     );
@@ -164,17 +145,8 @@ export function CatalogoModelos({
                     aria-controls={idCatalogo}
                     onClick={() => definirAberto(!aberto)}
                 >
-                    {selecionado?.chatgptWeb ? <IconeModeloRemoto id="openai/" nome="ChatGPT" /> : selecionado?.openrouter ? (
-                        <IconeModeloRemoto id={selecionado.openrouter.id} nome={selecionado.nome} />
-                    ) : selecionado?.assinatura ? (
-                        <IconeModeloRemoto
-                            id={selecionado.assinatura.provedor === 'chatgpt' ? 'openai/' : 'anthropic/'}
-                            nome={selecionado.nome}
-                        />
-                    ) : (
-                        <IconeModelo familia={familiaSelecionada} nome={selecionado?.nome} />
-                    )}
-                    <span>{nomeExibicaoModelo(selecionado?.nome) ?? 'Selecionar modelo'}</span>
+                    <IconeModelo familia={familiaSelecionada} nome={selecionado?.nome} />
+                    <span>{selecionado?.nome ?? 'Selecionar modelo'}</span>
                     {baixando && (
                         <span
                             data-ui="indicador-download"
@@ -241,46 +213,9 @@ export function CatalogoModelos({
                             <StarIcon size={20} />
                         </button>
                         <span data-ui="divisor-catalogo" className="w-[26px] h-[1px] bg-[#2b2e35] mx-0 my-[5px]" />
-                        {provedor === 'openrouter' &&
-                            [
-                                ['openai', 'OpenAI'],
-                                ['anthropic', 'Anthropic'],
-                                ['google', 'Google'],
-                                ['mistralai', 'Mistral'],
-                                ['x-ai', 'xAI'],
-                                ['moonshotai', 'Moonshot'],
-                                ['z-ai', 'Z.ai'],
-                            ].map(([id, nome]) => (
-                                <button
-                                    key={id}
-                                    type="button"
-                                    aria-label={`Provedor ${nome}`}
-                                    title={nome}
-                                    aria-pressed={filtro === id}
-                                    onClick={() => definirFiltro(id)}
-                                >
-                                    <IconeModeloRemoto id={`${id}/`} nome={nome} tamanho={21} />
-                                </button>
-                            ))}
-                        {provedor === 'inscricoes' &&
-                            provedoresAssinatura.map((id) => (
-                                <button
-                                    key={id}
-                                    type="button"
-                                    aria-label={`Provedor ${provedoresApresentacao[id].nome}`}
-                                    title={provedoresApresentacao[id].nome}
-                                    aria-pressed={filtro === id}
-                                    onClick={() => definirFiltro(id)}
-                                >
-                                    <IconeModeloRemoto
-                                        id={id === 'chatgpt' ? 'openai/' : 'anthropic/'}
-                                        nome={provedoresApresentacao[id].nome}
-                                        tamanho={21}
-                                    />
-                                </button>
-                            ))}
-                        {provedor === 'local' &&
-                            familias.map((familia) => (
+                        {familias
+                            .filter((familia) => disponiveis.some((item) => item.familia === familia.id))
+                            .map((familia) => (
                                 <button
                                     type="button"
                                     key={familia.id}
@@ -342,30 +277,6 @@ export function CatalogoModelos({
                             </button>
                         </div>
                         <div
-                            data-ui="origem-catalogo"
-                            aria-label="Origem dos modelos"
-                            className="flex shrink-0 gap-[2px] mx-[12px] mt-[8px] mb-[2px] rounded-[8px] bg-[#101114] p-[3px]"
-                        >
-                            {abas.filter((aba) => aba.id !== 'chatgpt' || modo === 'chat').map((aba) => (
-                                <button
-                                    key={aba.id}
-                                    type="button"
-                                    aria-pressed={provedor === aba.id}
-                                    className={[
-                                        'flex-1 rounded-[6px] border-0 bg-transparent px-[4px] py-[5px] text-[11px]',
-                                        'text-[#8d94a0] [&:hover]:text-principal',
-                                        "[&[aria-pressed='true']]:bg-[#282b31] [&[aria-pressed='true']]:text-[#eef0f3]",
-                                    ].join(' ')}
-                                    onClick={() => {
-                                        definirProvedor(aba.id);
-                                        definirFiltro('todos');
-                                    }}
-                                >
-                                    {aba.nome}
-                                </button>
-                            ))}
-                        </div>
-                        <div
                             data-ui="itens-catalogo"
                             className={[
                                 [
@@ -375,114 +286,78 @@ export function CatalogoModelos({
                                 'px-0 py-[8px]',
                             ].join(' ')}
                         >
-                            {provedor === 'chatgpt' && modo === 'chat' ? (
-                                <CatalogoChatGpt ponte={ponte} executar={executar} selecionar={usar} />
-                            ) : provedor === 'inscricoes' ? (
-                                <CatalogoAssinaturas
-                                    estado={estado}
-                                    ponte={ponte}
-                                    executar={executar}
-                                    selecionar={usar}
-                                    busca={busca}
-                                    filtro={filtro}
-                                    modeloId={modeloId}
-                                />
-                            ) : provedor === 'openrouter' ? (
-                                <CatalogoOpenRouter
-                                    estado={estado}
-                                    ponte={ponte}
-                                    executar={executar}
-                                    selecionar={usar}
-                                    busca={busca}
-                                    filtro={filtro}
-                                    modeloId={modeloId}
-                                    somenteDisponiveis={somenteLocais}
-                                />
-                            ) : (
-                                <>
-                                    {itens.map((item) => {
-                                        const local = encontrarModeloLocal(item, estado.modelos);
-                                        const configuracao = configuracaoParaModelo(estado.configuracao, local);
-                                        return (
-                                            <LinhaModeloCatalogo
-                                                key={item.id}
-                                                item={item}
-                                                hardware={hardware}
-                                                contexto={
-                                                    configuracao.limitesAutomaticos ? 2048 : configuracao.contexto
-                                                }
-                                                somenteCpu={configuracao.backend === 'cpu'}
-                                                camadasGpu={
-                                                    configuracao.limitesAutomaticos
-                                                        ? undefined
-                                                        : configuracao.camadasGpu
-                                                }
-                                                local={local}
-                                                download={estado.downloads.find(
-                                                    (download) => download.catalogoId === item.id,
-                                                )}
-                                                selecionado={local?.id === modeloId}
-                                                favorito={estado.favoritosCatalogo.includes(item.id)}
-                                                ocupado={ocupado}
-                                                baixando={baixando}
-                                                selecionar={usar}
-                                                favoritar={() =>
-                                                    void executar(() =>
-                                                        ponte!.favoritarModelo(
-                                                            item.id,
-                                                            !estado.favoritosCatalogo.includes(item.id),
-                                                        ),
-                                                    )
-                                                }
-                                                baixar={() => void executar(() => ponte!.baixarModelo(item.id))}
-                                                cancelar={() => void executar(() => ponte!.cancelarDownload(item.id))}
-                                            />
-                                        );
-                                    })}
-                                    {filtro === 'todos' &&
-                                        importados.map((modelo) => (
-                                            <button
-                                                type="button"
-                                                data-ui="modelo-importado"
-                                                className={[
-                                                    [
-                                                        'flex items-center justify-between w-full bg-transparent',
-                                                        'text-[#d6dae2] text-left text-[12px]',
-                                                    ].join(' '),
-                                                    'gap-[9px] px-[16px] py-[13px] border-0 border-solid border-current',
-                                                    '[&:hover]:bg-[#20232a] [&_>_span:not([data-ui~=icone-modelo])]:min-w-0',
-                                                    [
-                                                        '[&_>_span:not([data-ui~=icone-modelo])]:flex-1',
-                                                        '[&_strong]:block [&_strong]:overflow-hidden',
-                                                    ].join(' '),
-                                                    [
-                                                        '[&_strong]:text-ellipsis [&_strong]:whitespace-nowrap',
-                                                        '[&_strong]:font-medium [&_small]:block',
-                                                    ].join(' '),
-                                                    '[&_small]:mt-[5px] [&_small]:text-secundario',
-                                                ].join(' ')}
-                                                key={modelo.id}
-                                                disabled={ocupado}
-                                                aria-label={`Selecionar ${modelo.nome}`}
-                                                onClick={() => void usar(modelo.id)}
-                                            >
-                                                <IconeModelo nome={modelo.nome} />
-                                                <span>
-                                                    <strong>{modelo.nome}</strong>
-                                                    <small>{formatarTamanho(modelo.tamanho)}</small>
-                                                </span>
-                                                {modelo.id === modeloId && <CheckIcon size={17} />}
-                                            </button>
-                                        ))}
-                                    {!itens.length && !(filtro === 'todos' && importados.length) && (
-                                        <p
-                                            data-ui="catalogo-vazio"
-                                            className="text-[12px] text-secundario px-[14px] py-[25px]"
-                                        >
-                                            Nenhum modelo encontrado
-                                        </p>
-                                    )}
-                                </>
+                            {itens.map((item) => {
+                                const local = encontrarModeloLocal(item, estado.modelos);
+                                const configuracao = configuracaoParaModelo(estado.configuracao, local);
+                                return (
+                                    <LinhaModeloCatalogo
+                                        key={item.id}
+                                        item={item}
+                                        hardware={hardware}
+                                        contexto={configuracao.limitesAutomaticos ? 2048 : configuracao.contexto}
+                                        somenteCpu={configuracao.backend === 'cpu'}
+                                        camadasGpu={
+                                            configuracao.limitesAutomaticos ? undefined : configuracao.camadasGpu
+                                        }
+                                        local={local}
+                                        download={estado.downloads.find((download) => download.catalogoId === item.id)}
+                                        selecionado={local?.id === modeloId}
+                                        favorito={estado.favoritosCatalogo.includes(item.id)}
+                                        ocupado={ocupado}
+                                        baixando={baixando}
+                                        selecionar={usar}
+                                        favoritar={() =>
+                                            void executar(() =>
+                                                ponte!.favoritarModelo(
+                                                    item.id,
+                                                    !estado.favoritosCatalogo.includes(item.id),
+                                                ),
+                                            )
+                                        }
+                                        baixar={() => void executar(() => ponte!.baixarModelo(item.id))}
+                                        cancelar={() => void executar(() => ponte!.cancelarDownload(item.id))}
+                                    />
+                                );
+                            })}
+                            {filtro === 'todos' &&
+                                importados.map((modelo) => (
+                                    <button
+                                        type="button"
+                                        data-ui="modelo-importado"
+                                        className={[
+                                            [
+                                                'flex items-center justify-between w-full bg-transparent',
+                                                'text-[#d6dae2] text-left text-[12px]',
+                                            ].join(' '),
+                                            'gap-[9px] px-[16px] py-[13px] border-0 border-solid border-current',
+                                            '[&:hover]:bg-[#20232a] [&_>_span:not([data-ui~=icone-modelo])]:min-w-0',
+                                            [
+                                                '[&_>_span:not([data-ui~=icone-modelo])]:flex-1',
+                                                '[&_strong]:block [&_strong]:overflow-hidden',
+                                            ].join(' '),
+                                            [
+                                                '[&_strong]:text-ellipsis [&_strong]:whitespace-nowrap',
+                                                '[&_strong]:font-medium [&_small]:block',
+                                            ].join(' '),
+                                            '[&_small]:mt-[5px] [&_small]:text-secundario',
+                                        ].join(' ')}
+                                        key={modelo.id}
+                                        disabled={ocupado}
+                                        aria-label={`Selecionar ${modelo.nome}`}
+                                        onClick={() => void usar(modelo.id)}
+                                    >
+                                        <IconeModelo nome={modelo.nome} />
+                                        <span>
+                                            <strong>{modelo.nome}</strong>
+                                            <small>{formatarTamanho(modelo.tamanho)}</small>
+                                        </span>
+                                        {modelo.id === modeloId && <CheckIcon size={17} />}
+                                    </button>
+                                ))}
+                            {!itens.length && !(filtro === 'todos' && importados.length) && (
+                                <p data-ui="catalogo-vazio" className="text-[12px] text-secundario px-[14px] py-[25px]">
+                                    Nenhum modelo encontrado
+                                </p>
                             )}
                         </div>
                         <footer
@@ -498,7 +373,7 @@ export function CatalogoModelos({
                                 '[&_button]:border-[currentColor]',
                             ].join(' ')}
                         >
-                            {!embutido && provedor === 'local' && (
+                            {!embutido && (
                                 <button type="button" onClick={() => executar(() => ponte!.importarModelo())}>
                                     <PlusIcon size={14} /> Importar arquivo
                                 </button>

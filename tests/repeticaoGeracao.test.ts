@@ -108,7 +108,7 @@ for (const persistente of [false, true]) {
                 return evento(chamadas === 1 || persistente ? bloco.repeat(4) : 'Resposta recuperada');
             },
         });
-        await agente.executar(conversa, 'Mostre uma dashboard', esquemaConfiguracao.parse({}));
+        await agente.executar(conversa, 'Responda à pergunta', esquemaConfiguracao.parse({}));
         expect(chamadas).toBe(2);
         const resposta = conversa.mensagens.at(-1)!;
         expect(resposta.estado).toBe(persistente ? 'erro' : 'concluida');

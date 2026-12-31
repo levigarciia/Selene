@@ -52,7 +52,7 @@ export function LinhaConversaSidebar({
             />
         );
     }
-    const atividade = obterAtividadeConversa(conversa, estado.conversaEmExecucao, estado.subagentesEmExecucao);
+    const atividade = obterAtividadeConversa(conversa, estado.conversaEmExecucao);
     const mensagem = [...conversa.mensagens].reverse().find((item) => item.papel === 'assistant');
     const modelo = estado.modelos.find((item) => item.id === conversa.modeloId);
     const branch = conversa.pullRequests?.at(-1)?.branch;

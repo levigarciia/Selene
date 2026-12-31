@@ -2,33 +2,11 @@ import { expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { Agente } from '../electron/services/agente';
 import { estimarTokens, type MensagemModelo } from '../electron/services/contexto';
-import { esquemaConfiguracao, esquemaConversa, type Modelo } from '../shared/contratos';
-
-function criarModelo(provedor: string, maxTokens?: number): Modelo {
-    return {
-        id: randomUUID(),
-        nome: provedor,
-        caminho: `${provedor}/teste`,
-        tamanho: 0,
-        openrouter: {
-            id: `${provedor}/teste`,
-            contexto: 1048576,
-            maxTokens,
-            imagens: false,
-            ferramentas: false,
-            raciocinio: false,
-        },
-    };
-}
+import { esquemaConfiguracao, esquemaConversa } from '../shared/contratos';
 
 const cenarios = [
     { nome: 'local', modelo: undefined, automatico: true, esperado: 8192 },
-    { nome: 'Google', modelo: criarModelo('google', 65536), automatico: true, esperado: 8192 },
-    { nome: 'Anthropic', modelo: criarModelo('anthropic', 64000), automatico: true, esperado: 8192 },
-    { nome: 'OpenAI', modelo: criarModelo('openai'), automatico: true, esperado: 8192 },
-    { nome: 'modelo com saída pequena', modelo: criarModelo('teste', 1024), automatico: true, esperado: 1024 },
-    { nome: 'manual', modelo: criarModelo('teste'), automatico: false, esperado: 16000 },
-    { nome: 'manual com limite do modelo', modelo: criarModelo('teste', 1024), automatico: false, esperado: 1024 },
+    { nome: 'manual', modelo: undefined, automatico: false, esperado: 16000 },
 ];
 
 for (const cenario of cenarios) {
@@ -81,7 +59,7 @@ for (const cenario of cenarios) {
         expect(conversa.mensagens.at(-1)?.medicoesModelo?.[0]).toMatchObject({
             tokensEntrada: 50,
             tokensGerados: 3,
-            modeloId: cenario.modelo?.id ?? null,
+            modeloId: null,
             finalidade: 'resposta',
         });
     });
