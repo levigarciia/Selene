@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
     ArrowDownIcon,
     ArrowBendUpRightIcon,
@@ -248,16 +248,28 @@ export function TelaConversa({
         }
     }
 
-    async function regerar(mensagemId: string): Promise<void> {
-        if (!conversa || modo !== 'chat' || ocupado || motorOcupado || anexos.importando) return;
+    const conversaId = conversa?.id;
+    const primeiroPedido = modo === 'chat' ? conversa?.mensagens.findIndex((item) => item.papel === 'user') ?? -1 : -1;
+    const cancelarEdicao = useCallback(() => definirEdicao(null), []);
+    const iniciarEdicao = useCallback((mensagemId: string, texto: string) => {
+        if (!conversaId) return;
+        definirEdicao({ conversaId, mensagemId, texto });
+        campoMensagem.current?.focus();
+    }, [conversaId]);
+    const enviarOpenUI = useCallback((conteudo: string) => {
+        if (ponte && conversaId) void executar(() => ponte.enviar(conversaId, conteudo, []));
+    }, [ponte, conversaId, executar]);
+
+    const regerar = useCallback(async (mensagemId: string): Promise<void> => {
+        if (!ponte || !conversaId || modo !== 'chat' || ocupado || motorOcupado || anexos.importando) return;
         definirEnviando(true);
         try {
             acompanhar.current = true;
-            await executar(() => ponte!.regerar(conversa.id, mensagemId));
+            await executar(() => ponte.regerar(conversaId, mensagemId));
         } finally {
             definirEnviando(false);
         }
-    }
+    }, [ponte, conversaId, modo, ocupado, motorOcupado, anexos.importando, executar]);
 
     async function alterarOpcoes(alteracao: Partial<Conversa>) {
         if (alteracao.modeloId) salvarUltimoModelo(alteracao.modeloId);
@@ -365,12 +377,10 @@ export function TelaConversa({
                             <MensagemConversa
                                 key={mensagem.id}
                                 mensagem={mensagem}
-                                enviarOpenUI={!ocupado && !motorOcupado && ponte ? (conteudo) => {
-                                    void executar(() => ponte.enviar(conversa.id, conteudo, []));
-                                } : undefined}
+                                enviarOpenUI={!ocupado && !motorOcupado && ponte ? enviarOpenUI : undefined}
                                 conversaId={conversa?.id}
                                 previaNavegador={
-                                    mensagem.acoes.some((acao) => acao.id === ultimaAcaoNavegador?.id)
+                                    ultimaAcaoNavegador && mensagem.acoes.some((acao) => acao.id === ultimaAcaoNavegador.id)
                                         ? dados.previasNavegador[conversa.id]
                                         : undefined
                                 }
@@ -381,19 +391,16 @@ export function TelaConversa({
                                 modo={modo}
                                 ponte={ponte}
                                 executar={executar}
-                                reenviar={modo === 'chat' && ponte ? (mensagemId, texto) => {
-                                    definirEdicao({ conversaId: conversa.id, mensagemId, texto });
-                                    campoMensagem.current?.focus();
-                                } : undefined}
+                                reenviar={modo === 'chat' && ponte ? iniciarEdicao : undefined}
                                 editando={editando?.mensagemId === mensagem.id}
-                                cancelarEdicao={() => definirEdicao(null)}
+                                cancelarEdicao={cancelarEdicao}
                                 edicaoDesativada={ocupado || motorOcupado || anexos.importando}
                                 falando={fala.mensagemFalando === mensagem.id}
                                 alternarFala={podeFalar ? fala.alternar : undefined}
                                 regerar={
                                     modo === 'chat' &&
                                     ponte &&
-                                    conversa.mensagens.slice(0, indice).some((item) => item.papel === 'user')
+                                    primeiroPedido >= 0 && indice > primeiroPedido
                                         ? regerar
                                         : undefined
                                 }
