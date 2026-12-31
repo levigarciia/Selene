@@ -126,6 +126,12 @@ export const esquemaMensagem = z.object({
     estado: z.enum(['concluida', 'gerando', 'erro', 'interrompida']),
     acoes: z.array(esquemaAcao).default([]),
     criadoEm: z.string(),
+    direcaoEm: z.object({
+        respostaId: z.string().uuid(),
+        texto: z.number().int().nonnegative(),
+        raciocinio: z.number().int().nonnegative(),
+        acoes: z.number().int().nonnegative(),
+    }).optional(),
     inicioTextoFinal: z.number().int().nonnegative().optional(),
     concluidoEm: z.string().optional(),
     desempenho: esquemaDesempenho.optional(),

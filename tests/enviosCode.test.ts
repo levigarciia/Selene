@@ -1,3 +1,4 @@
+import { intercalarDirecoes } from '../shared/atividade';
 import { expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -63,6 +64,9 @@ test('redireciona a mesma resposta após a chamada atual sem consumir a fila', a
     liberar();
     await execucao;
     expect(corpos).toHaveLength(2);
+    expect(intercalarDirecoes(esquemaConversa.parse(atual).mensagens).map((m) => m.texto.trim())).toEqual([
+        'Investigue', 'Primeiro caminho', 'Use Bun', 'Caminho corrigido',
+    ]);
     expect(corpos[1].messages.at(-1)).toEqual({ role: 'user', content: 'Use Bun' });
     expect(JSON.stringify(corpos)).not.toContain('Depois execute testes');
     expect(atual.mensagens.filter((item) => item.papel === 'assistant')).toHaveLength(1);
@@ -140,4 +144,27 @@ test('fila sobrevive à reabertura e falha de gravação desfaz o envio', async 
     } finally {
         await rm(pasta, { recursive: true, force: true });
     }
+});
+
+test('intercala duas direções sem duplicar ações nem controles do turno', async () => {
+    const atual = conversa();
+    const envios = new EnviosCode(async () => {});
+    const resposta = {
+        id: randomUUID(), papel: 'assistant' as const, estado: 'gerando' as const,
+        texto: 'antes', criadoEm: new Date().toISOString(), checkpoint: true,
+        acoes: [{ id: randomUUID(), nome: 'ler_arquivo', argumentos: {}, resultado: 'ok',
+            estado: 'concluida' as const, posicaoTexto: 5 }],
+    };
+    atual.mensagens.push(resposta);
+    for (const texto of ['mude', 'continue']) {
+        await envios.adicionar(atual, texto, 'direcao', () => {});
+        await envios.receberDirecoes(atual);
+        resposta.texto += 'depois';
+        resposta.acoes.push({ ...resposta.acoes[0], id: randomUUID(), posicaoTexto: resposta.texto.length });
+    }
+    const partes = intercalarDirecoes(esquemaConversa.parse(atual).mensagens);
+    expect(partes.map((m) => m.texto)).toEqual(['antes', 'mude', 'depois', 'continue', 'depois']);
+    expect(partes.flatMap((m) => m.acoes.map((a) => a.posicaoTexto))).toEqual([5, 6, 6]);
+    expect(partes.filter((m) => m.checkpoint).map((m) => m.id)).toEqual([resposta.id]);
+    expect(partes.at(-1)?.estado).toBe('gerando');
 });

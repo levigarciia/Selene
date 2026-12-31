@@ -15,6 +15,7 @@ import {
     XIcon,
 } from '@phosphor-icons/react';
 import type { useSelene } from '../hooks/useSelene';
+import { intercalarDirecoes } from '../../shared/atividade';
 import { MensagemConversa } from './MensagemConversa';
 import { MenuOpcoesEntrada } from './MenuOpcoesEntrada';
 import { niveisRaciocinio, nomesRaciocinio, resolverNivelRaciocinio } from '../../shared/raciocinio';
@@ -124,10 +125,11 @@ export function TelaConversa({
     const podeFalar = modeloFalaRespostas(modelo) && estado.motor.modeloId === modeloId && !!estado.motor.suportaFala;
     const emExecucaoAqui = !!conversa && estado.conversaEmExecucao === conversa.id;
     const execucaoAnterior = useRef(emExecucaoAqui);
-    const ultimaMensagemNavegador = conversa?.mensagens
+    const ultimaAcaoNavegador = conversa?.mensagens
         .slice()
         .reverse()
-        .find((mensagem) => mensagem.acoes.some((acao) => acao.nome === 'controlar_navegador'));
+        .find((mensagem) => mensagem.acoes.some((acao) => acao.nome === 'controlar_navegador'))
+        ?.acoes.slice().reverse().find((acao) => acao.nome === 'controlar_navegador');
 
     useEffect(() => {
         definirCatalogoAberto(false);
@@ -359,7 +361,7 @@ export function TelaConversa({
                     </div>
                 ) : (
                     <div data-ui="lista-mensagens" className="max-w-[730px] has-[[data-ui=openui]]:max-w-[1100px] pt-[20px] pb-[40px] px-0 mx-auto my-0">
-                        {conversa.mensagens.map((mensagem, indice) => (
+                        {(modo === 'code' ? intercalarDirecoes(conversa.mensagens) : conversa.mensagens).map((mensagem, indice) => (
                             <MensagemConversa
                                 key={mensagem.id}
                                 mensagem={mensagem}
@@ -368,13 +370,13 @@ export function TelaConversa({
                                 } : undefined}
                                 conversaId={conversa?.id}
                                 previaNavegador={
-                                    mensagem === ultimaMensagemNavegador
+                                    mensagem.acoes.some((acao) => acao.id === ultimaAcaoNavegador?.id)
                                         ? dados.previasNavegador[conversa.id]
                                         : undefined
                                 }
                                 emExecucao={
                                     (estado.conversaEmExecucao === conversa.id) &&
-                                    mensagem === ultimaResposta
+                                    mensagem.id === ultimaResposta?.id
                                 }
                                 modo={modo}
                                 ponte={ponte}

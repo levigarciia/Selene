@@ -47,8 +47,15 @@ export class EnviosCode {
             conversa.enviosPendentes = conversa.enviosPendentes!.filter((envio) => envio.tipo !== 'direcao');
             for (const envio of direcoes) {
                 const indiceResposta = conversa.mensagens.findIndex((item) => item.estado === 'gerando');
+                const resposta = conversa.mensagens[indiceResposta];
                 conversa.mensagens.splice(indiceResposta < 0 ? conversa.mensagens.length : indiceResposta, 0, {
                     id: envio.id,
+                    direcaoEm: resposta && {
+                        respostaId: resposta.id,
+                        texto: resposta.texto.length,
+                        raciocinio: resposta.raciocinio?.length ?? 0,
+                        acoes: resposta.acoes.length,
+                    },
                     papel: 'user',
                     texto: envio.texto,
                     estado: 'concluida',

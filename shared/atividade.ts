@@ -131,3 +131,50 @@ export function obterPlano(mensagem?: Mensagem) {
     }
     return [];
 }
+
+/** Divide apenas a apresentação do turno. O último trecho mantém o id e os controles da resposta. */
+export function intercalarDirecoes(mensagens: Mensagem[]): Mensagem[] {
+    const resultado: Mensagem[] = [];
+    for (let i = 0; i < mensagens.length; i++) {
+        const primeira = mensagens[i];
+        const id = primeira.direcaoEm?.respostaId;
+        let fim = i;
+        while (id && mensagens[fim]?.direcaoEm?.respostaId === id) fim++;
+        const resposta = mensagens[fim];
+        if (!id || resposta?.id !== id || resposta.papel !== 'assistant') {
+            resultado.push(primeira);
+            continue;
+        }
+        let inicio = { texto: 0, raciocinio: 0, acoes: 0 };
+        for (let j = i; j <= fim; j++) {
+            const item = mensagens[j];
+            const corte = item.direcaoEm;
+            const texto = resposta.texto.slice(inicio.texto, corte?.texto);
+            const raciocinio = resposta.raciocinio?.slice(inicio.raciocinio, corte?.raciocinio);
+            const acoes = resposta.acoes.slice(inicio.acoes, corte?.acoes).map((acao) =>
+                acao.posicaoTexto === undefined ? acao :
+                    { ...acao, posicaoTexto: Math.max(0, acao.posicaoTexto - inicio.texto) });
+            const trechosRaciocinio = resposta.trechosRaciocinio?.filter((t) =>
+                t.inicio >= inicio.raciocinio && (!corte || t.inicio < corte.raciocinio)
+            ).map((t) => ({
+                inicio: t.inicio - inicio.raciocinio,
+                posicaoTexto: Math.max(0, t.posicaoTexto - inicio.texto),
+                aposAcoes: Math.max(0, t.aposAcoes - inicio.acoes),
+            }));
+            const trecho = { texto, raciocinio, acoes, trechosRaciocinio };
+            if (corte) {
+                if (texto.trim() || raciocinio || acoes.length) resultado.push({
+                    ...trecho, id: 'antes-' + item.id, papel: 'assistant',
+                    estado: 'concluida', criadoEm: resposta.criadoEm,
+                });
+                resultado.push(item);
+                inicio = corte;
+            } else {
+                resultado.push({ ...resposta, ...trecho, inicioTextoFinal: resposta.inicioTextoFinal === undefined
+                    ? undefined : Math.max(0, resposta.inicioTextoFinal - inicio.texto) });
+            }
+        }
+        i = fim;
+    }
+    return resultado;
+}
