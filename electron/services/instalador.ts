@@ -25,12 +25,34 @@ const PACOTES = {
     },
 };
 
+const pacotesLinux = {
+    cpu: {
+        versao: 'b11521',
+        arquivo: 'llama-b11521-bin-ubuntu-x64.tar.gz',
+        tamanho: 17831127,
+        hash: '2fc996ee8d7c08b47d0ee9a57ab0cbde5e275fbfcfd7d67478384244c302d264',
+    },
+    vulkan: {
+        versao: 'b11521',
+        arquivo: 'llama-b11521-bin-ubuntu-vulkan-x64.tar.gz',
+        tamanho: 31784913,
+        hash: '587fefc6ce595a72fbce69e67732040975decb8dd44072f22cd7869c5c1b8cd5',
+    },
+    rocm: {
+        versao: 'b11521',
+        arquivo: 'llama-b11521-bin-ubuntu-rocm-10.0-x64.tar.gz',
+        tamanho: 244955478,
+        hash: 'c3d01cd40b4877aefd8588788abcfcc5a9b2759aa20848073b40e4aa5b6b01f4',
+    },
+};
+const pacotes = process.platform === 'linux' ? pacotesLinux : PACOTES;
+
 /** Encontra o executável dentro do pacote oficial extraído. */
 export async function localizarServidor(pasta: string): Promise<string | null> {
     const entradas = await readdir(pasta, { withFileTypes: true }).catch(() => []);
     for (const entrada of entradas) {
         const caminho = join(pasta, entrada.name);
-        if (entrada.isFile() && entrada.name === 'llama-server.exe') return caminho;
+        if (entrada.isFile() && entrada.name === (process.platform === 'linux' ? 'llama-server' : 'llama-server.exe')) return caminho;
         if (entrada.isDirectory()) {
             const encontrado = await localizarServidor(caminho);
             if (encontrado) return encontrado;
@@ -46,21 +68,21 @@ export async function instalarRuntime(
     sinal: AbortSignal,
     progresso: (valor: number) => void,
 ): Promise<string> {
-    if (process.platform !== 'win32' || process.arch !== 'x64') {
-        throw new Error('A instalação automática do MVP está disponível para Windows x64.');
+    if (!['win32', 'linux'].includes(process.platform) || process.arch !== 'x64') {
+        throw new Error('A instalação automática do MVP está disponível para Windows e Linux x64.');
     }
     const destino = pastaRuntime(raiz, backend);
     const existente = await localizarServidor(destino);
     if (existente) return existente;
     await mkdir(raiz, { recursive: true });
     const temporario = await mkdtemp(join(raiz, 'instalacao-'));
-    const arquivoZip = join(temporario, 'pacote.zip');
-    const pacote = PACOTES[backend];
+    const arquivoPacote = join(temporario, pacotes[backend].arquivo);
+    const pacote = pacotes[backend];
     const url = `https://github.com/ggml-org/llama.cpp/releases/download/${pacote.versao}/${pacote.arquivo}`;
     try {
         const resposta = await fetch(url, { signal: AbortSignal.any([sinal, AbortSignal.timeout(300000)]) });
         if (!resposta.ok || !resposta.body) throw new Error(`Falha no download: HTTP ${resposta.status}.`);
-        const arquivo = await open(arquivoZip, 'w');
+        const arquivo = await open(arquivoPacote, 'w');
         const hash = createHash('sha256');
         let recebido = 0;
         let ultimoProgresso = -1;
@@ -84,7 +106,10 @@ export async function instalarRuntime(
             throw new Error('O pacote não corresponde ao tamanho e checksum oficiais.');
         }
         const extraido = join(temporario, 'extraido');
-        const extracao = await executarProcesso(
+        await mkdir(extraido);
+        const extracao = process.platform === 'linux'
+            ? await executarProcesso('tar', ['-xzf', arquivoPacote, '-C', extraido], temporario, sinal)
+            : await executarProcesso(
             'powershell.exe',
             [
                 '-NoProfile',
@@ -94,10 +119,10 @@ export async function instalarRuntime(
             ],
             temporario,
             sinal,
-            { ...process.env, SELENE_ZIP: arquivoZip, SELENE_DESTINO: extraido },
+            { ...process.env, SELENE_ZIP: arquivoPacote, SELENE_DESTINO: extraido },
         );
         if (extracao.codigo !== 0) throw new Error(`Falha na extração: ${extracao.saida}`);
-        if (!(await localizarServidor(extraido))) throw new Error('O pacote não contém llama-server.exe.');
+        if (!(await localizarServidor(extraido))) throw new Error('O pacote não contém llama-server.');
         await writeFile(join(extraido, 'origem.json'), JSON.stringify({ backend, url, ...pacote }));
         sinal.throwIfAborted();
         await rename(extraido, destino);
@@ -112,5 +137,5 @@ export async function instalarRuntime(
 
 /** Resolve o pacote versionado usado pela Selene, sem procurar componentes de outros aplicativos. */
 export function pastaRuntime(raiz: string, backend: BackendRuntime): string {
-    return join(raiz, `${PACOTES[backend].versao}-${backend}`);
+    return join(raiz, `${pacotes[backend].versao}-${backend}`);
 }
